@@ -1,0 +1,11 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcarchive
+*.ipa
+.build/
+.swiftpm/
+CosmoGulp.xcodeproj/
+*.moved-aside
+timeline.xctimeline
+playground.xcworkspace

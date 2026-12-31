@@ -1,0 +1,67 @@
+import SwiftUI
+
+struct ArtImage: View {
+    let name: String
+    var body: some View {
+        Image(name)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+    }
+}
+
+struct RoomBackdrop: View {
+    let imageName: String
+    var body: some View {
+        GeometryReader { geo in
+            Image(imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct PrimaryArtButton: View {
+    let title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                ArtImage(name: "ui_button_primary_blank")
+                Text(title)
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                    .offset(x: 28)
+            }
+            .frame(height: 78)
+        }
+        .buttonStyle(SpringPressStyle())
+    }
+}
+
+struct SpringPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
+    }
+}
+
+struct StarRow: View {
+    let filled: Int
+    var size: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { index in
+                ArtImage(name: index < filled ? "ui_star_filled" : "ui_star_empty")
+                    .frame(width: size, height: size)
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "ui_timer_pill_sample.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

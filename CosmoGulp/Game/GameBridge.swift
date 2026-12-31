@@ -1,0 +1,73 @@
+import Combine
+import Foundation
+import SwiftUI
+
+enum AlienMood: String {
+    case neutral
+    case happy
+    case annoyed
+
+    var imageName: String {
+        switch self {
+        case .neutral: return "alien_neutral"
+        case .happy: return "alien_happy"
+        case .annoyed: return "alien_annoyed"
+        }
+    }
+}
+
+enum LevelOutcome: Equatable {
+    case playing
+    case won(stars: Int, coins: Int)
+    case lost
+}
+
+struct OrderProgress: Identifiable, Equatable {
+    var id: String { kind.rawValue }
+    var kind: ToyKind
+    var remaining: Int
+    var total: Int
+}
+
+@MainActor
+final class GameBridge: ObservableObject {
+    @Published var timeLeft: Double = 0
+    @Published var timerTotal: Double = 1
+    @Published var order: [OrderProgress] = []
+    @Published var combo: Int = 0
+    @Published var mood: AlienMood = .neutral
+    @Published var paused = false
+    @Published var outcome: LevelOutcome = .playing
+    @Published var magnetsLeft: Int = 3
+    @Published var orderUpAvailable = true
+    @Published var lessonTitle: String?
+    @Published var lessonBody: String?
+    @Published var showLesson = false
+    @Published var coins: Int = 0
+    @Published var levelId: Int = 1
+    @Published var themeName: String = ""
+    @Published var bossTitle: String?
+
+    var scene: GameScene?
+
+    func bind(level: LevelDefinition, coins: Int, magnets: Int) {
+        levelId = level.id
+        themeName = level.theme.displayName
+        bossTitle = level.boss?.title
+        timeLeft = level.timer
+        timerTotal = level.timer
+        order = level.order.map { OrderProgress(kind: $0.kind, remaining: $0.count, total: $0.count) }
+        combo = 0
+        mood = .neutral
+        paused = false
+        outcome = .playing
+        magnetsLeft = magnets
+        orderUpAvailable = true
+        lessonTitle = level.lessonTitle
+        lessonBody = level.lessonBody
+        let screenshotGame = ProcessInfo.processInfo.arguments.contains("game")
+            && ProcessInfo.processInfo.arguments.contains("-screenshotScreen")
+        showLesson = level.lessonTitle != nil && !screenshotGame
+        self.coins = coins
+    }
+}
