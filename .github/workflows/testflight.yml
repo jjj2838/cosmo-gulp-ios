@@ -250,9 +250,9 @@ jobs:
             fi
             capture "$udid" game "${slug}-gameplay.png"
             capture "$udid" win "${slug}-level-complete.png"
-            capture_lesson "$udid" 3 "${slug}-lesson-socks.png"
-            capture_lesson "$udid" 5 "${slug}-lesson-grow.png"
-            capture_lesson "$udid" 6 "${slug}-lesson-bigger.png"
+            for level in 1 2 3 4 5 6 7 8 9 10 20; do
+              capture_lesson "$udid" "$level" "${slug}-lesson-${level}.png"
+            done
             capture "$udid" pause "${slug}-pause.png"
             xcrun simctl shutdown "$udid" || true
           done < /tmp/cosmo-sims.txt

@@ -232,28 +232,27 @@ struct GamePlayView: View {
         let panelWidth = min(size.width - 36, 320)
         return ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
-            panelChrome(width: panelWidth, height: 292) {
-                VStack(spacing: 12) {
+            panelChrome(width: panelWidth, height: 300) {
+                VStack(spacing: 10) {
                     Text("Paused")
                         .font(.system(size: 28, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    KitButton(title: "Resume") {
+                    PlainKitButton(title: "Resume") {
                         bridge.paused = false
                         scene?.setPaused(false)
                     }
-                    .frame(height: 54)
-                    KitButton(title: model.progress.muted ? "Sound Off" : "Sound On") {
+                    .frame(width: panelWidth - 88, height: 50)
+                    PlainKitButton(title: model.progress.muted ? "Sound Off" : "Sound On") {
                         model.toggleMute()
                     }
-                    .frame(height: 54)
-                    KitButton(title: "Level Map") {
+                    .frame(width: panelWidth - 88, height: 50)
+                    PlainKitButton(title: "Level Map") {
                         model.openMap()
                     }
-                    .frame(height: 54)
+                    .frame(width: panelWidth - 88, height: 50)
                 }
-                .frame(maxWidth: panelWidth - 72)
             }
         }
     }
