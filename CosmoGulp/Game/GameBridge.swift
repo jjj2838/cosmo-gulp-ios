@@ -52,6 +52,9 @@ final class GameBridge: ObservableObject {
     @Published var timeLeft: Double = 0
     @Published var timerTotal: Double = 1
     @Published var order: [OrderProgress] = []
+    @Published var waveIndex: Int = 0
+    @Published var waveCount: Int = 1
+    @Published var cleanedRatio: Double = 0
     @Published var combo: Int = 0
     @Published var mood: AlienMood = .neutral
     @Published var paused = false
@@ -74,7 +77,11 @@ final class GameBridge: ObservableObject {
         bossTitle = level.boss?.title
         timeLeft = level.timer
         timerTotal = level.timer
-        order = level.order.map { OrderProgress(kind: $0.kind, remaining: $0.count, total: $0.count) }
+        let first = level.waves.first ?? []
+        order = first.map { OrderProgress(kind: $0.kind, remaining: $0.count, total: $0.count) }
+        waveIndex = 0
+        waveCount = max(1, level.waves.count)
+        cleanedRatio = 0
         combo = 0
         mood = .neutral
         paused = false

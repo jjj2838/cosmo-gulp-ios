@@ -16,6 +16,18 @@ final class LevelAndProgressTests: XCTestCase {
         XCTAssertEqual(LevelGenerator.bossKind(for: 20), .giantToy)
     }
 
+    func testLevelsUseWavesAndStartTooSmallForTheOrder() {
+        let early = LevelGenerator.level(id: 1)
+        let boss = LevelGenerator.level(id: 10)
+        let late = LevelGenerator.level(id: 40)
+        XCTAssertGreaterThanOrEqual(early.waves.count, 2)
+        XCTAssertGreaterThanOrEqual(boss.waves.count, 3)
+        XCTAssertGreaterThanOrEqual(late.waves.count, 3)
+        XCTAssertFalse(GameBalance.canEat(holeRadius: early.startHoleRadius, toy: .duck))
+        let lateGiant = late.waves.last?.contains { $0.kind.radius >= 50 } ?? false
+        XCTAssertTrue(lateGiant)
+    }
+
     func testSandboxThemeUsesSandboxArt() {
         let level = LevelGenerator.level(id: 101)
         XCTAssertEqual(level.theme, .backyardSandbox)

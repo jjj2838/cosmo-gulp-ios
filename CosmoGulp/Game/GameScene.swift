@@ -27,6 +27,9 @@ final class GameScene: SKScene {
     private var timeLeft: Double = 0
     private var combo = 0
     private var remaining: [ToyKind: Int] = [:]
+    private var waveIndex = 0
+    private var sizeTier = 0
+    private var cameraZoom: CGFloat = 1
     private var finished = false
     private var magnetUntil: TimeInterval = 0
     private var lastUpdate: TimeInterval = 0
@@ -128,6 +131,7 @@ final class GameScene: SKScene {
         // Follow uses the real frame time so a hitch still catches the finger within the smoothing window.
         followHole(dt: min(0.1, max(1.0 / 240.0, raw)))
         updateToys(dt: dt, now: currentTime)
+        hideToysUnderHUD()
         updateCamera(dt: dt, snap: false)
         if currentTime >= moodResetAt {
             Task { @MainActor in
@@ -208,9 +212,8 @@ final class GameScene: SKScene {
         hole.zPosition = 40
         world.addChild(hole)
 
-        let ordered = Set(level.order.map(\.kind))
         toys = level.toys.map { placed in
-            let node = ToySprite(placed: placed, unit: unit, ordered: ordered.contains(placed.kind))
+            let node = ToySprite(placed: placed, unit: unit, ordered: false)
             node.position = CGPoint(x: CGFloat(placed.x) * unit, y: CGFloat(placed.y) * unit)
             node.zPosition = 20
             world.addChild(node)
@@ -218,12 +221,14 @@ final class GameScene: SKScene {
         }
 
         if !built {
-            remaining = [:]
-            for item in level.order { remaining[item.kind] = item.count }
+            waveIndex = 0
+            loadWave(0)
             timeLeft = level.timer
             combo = 0
             finished = false
             eatenCount = 0
+            sizeTier = GameBalance.sizeTier(for: Double(holeRadius / max(unit, 0.01)))
+            cameraZoom = 1
             lastUpdate = 0
             lightHaptic.prepare()
         }
@@ -325,7 +330,10 @@ final class GameScene: SKScene {
             let toyRadius = CGFloat(toy.placed.kind.radius) * unit
             let fits = toy.placed.kind.radius <= Double(holeRadius / unit) * GameBalance.eatFit
 
-            if fits {
+            if fits && isLocked(toy.placed.kind) {
+                toy.wobbleTime += dt
+                toy.zRotation = CGFloat(sin(toy.wobbleTime * 14)) * 0.12
+            } else if fits {
                 let pullRange = holeRadius * (magnetOn ? 3.4 : 1.85)
                 if dist < pullRange, dist > 0.1 {
                     let rate: CGFloat = magnetOn ? 7.5 : 4.2
@@ -388,6 +396,7 @@ final class GameScene: SKScene {
         resizeHole()
         hole.position = clamp(hole.position)
         holeTarget = clamp(holeTarget)
+        noteSizeTier()
 
         if kind.isHated {
             timeLeft = max(0, timeLeft - GameBalance.sockPenalty)
@@ -422,15 +431,82 @@ final class GameScene: SKScene {
 
         refreshOrderedGlow()
         if remaining.values.allSatisfy({ $0 <= 0 }) {
-            win()
+            if waveIndex + 1 < level.waves.count {
+                advanceWave()
+            } else {
+                win()
+            }
         }
         publishHUD()
+    }
+
+    private func loadWave(_ index: Int) {
+        remaining = [:]
+        guard level.waves.indices.contains(index) else { return }
+        for item in level.waves[index] {
+            remaining[item.kind, default: 0] += item.count
+        }
+    }
+
+    private func advanceWave() {
+        waveIndex += 1
+        loadWave(waveIndex)
+        combo = 0
+        refreshOrderedGlow()
+        floatText("Next order!", color: SKColor(red: 1, green: 0.86, blue: 0.3, alpha: 1), at: hole.position)
+        Task { @MainActor in
+            self.bridge?.mood = .happy
+        }
+        moodResetAt = lastUpdate + 1.2
+        mediumHaptic.impactOccurred()
+    }
+
+    /// Future-wave toys stay locked until that order is showing, so a later wave cannot be eaten early.
+    private func isLocked(_ kind: ToyKind) -> Bool {
+        guard (remaining[kind] ?? 0) <= 0 else { return false }
+        let later = level.waves.suffix(from: min(waveIndex + 1, level.waves.count))
+        return later.contains { wave in wave.contains { $0.kind == kind } }
+    }
+
+    private func noteSizeTier() {
+        let tier = GameBalance.sizeTier(for: Double(holeRadius / max(unit, 0.01)))
+        guard tier > sizeTier else { return }
+        sizeTier = tier
+        hole.run(.sequence([
+            .scale(to: 1.22, duration: 0.12),
+            .scale(to: 1.0, duration: 0.16)
+        ]))
+        floatText(tier == 1 ? "Medium!" : "Large!", color: SKColor(red: 0.55, green: 0.95, blue: 1, alpha: 1), at: hole.position)
+        mediumHaptic.impactOccurred()
+        shake(intensity: 6)
+    }
+
+    /// SpriteKit can composite above the HUD window, so toys that scroll into the HUD bands are hidden.
+    private func hideToysUnderHUD() {
+        guard let view else { return }
+        let topBand = view.bounds.height * 0.18
+        let bottomBand = view.bounds.height - 128
+        let cardWidth = view.bounds.width * 0.48
+        let cardBottom = view.bounds.height * 0.42
+        for toy in toys where !toy.consumed && !toy.swallowing {
+            let point = convertPoint(toView: toy.position)
+            let underTop = point.y < topBand
+            let underCard = point.x < cardWidth && point.y < cardBottom
+            let underBottom = point.y > bottomBand
+            toy.alpha = (underTop || underCard || underBottom) ? 0 : 1
+        }
     }
 
     private func refreshOrderedGlow() {
         for toy in toys where !toy.consumed {
             toy.setOrdered((remaining[toy.placed.kind] ?? 0) > 0)
         }
+    }
+
+    private func cleanedRatio() -> Double {
+        let total = max(1, level.cleanableToyCount)
+        let eaten = toys.filter { $0.consumed && !$0.placed.kind.isHated }.count
+        return Double(eaten) / Double(total)
     }
 
     // MARK: - Feedback
@@ -501,11 +577,18 @@ final class GameScene: SKScene {
         let viewH = size.height
         guard viewW > 1, viewH > 1 else { return }
 
-        let grown = max(0, Double(holeRadius / max(unit, 0.01)) - level.startHoleRadius)
-        var zoom = 1.0 + min(0.16, grown / 220)
+        let tier = GameBalance.sizeTier(for: Double(holeRadius / max(unit, 0.01)))
+        var targetZoom = 1.0 + CGFloat(tier) * 0.09
         // Never zoom out far enough to reveal anything beside the padded backdrop.
         let maxZoom = min(mapWidth / viewW, mapHeight / viewH) * 0.98
-        zoom = min(zoom, max(1, maxZoom))
+        targetZoom = min(targetZoom, max(1, maxZoom))
+        if snap {
+            cameraZoom = targetZoom
+        } else {
+            let pull = CGFloat(1 - exp(-6 * dt))
+            cameraZoom += (targetZoom - cameraZoom) * pull
+        }
+        let zoom = cameraZoom
         cameraNode.setScale(zoom)
 
         let halfW = viewW * zoom / 2
@@ -554,8 +637,7 @@ final class GameScene: SKScene {
     private func win() {
         guard !finished else { return }
         finished = true
-        let ratio = timeLeft / max(level.timer, 1)
-        let stars = ratio >= 0.45 ? 3 : (ratio >= 0.22 ? 2 : 1)
+        let stars = GameBalance.stars(timeLeft: timeLeft, timer: level.timer, cleaned: cleanedRatio())
         let coins = 40 * stars + level.id
         SoundPlayer.shared.play(.win)
         mediumHaptic.impactOccurred()
@@ -576,15 +658,22 @@ final class GameScene: SKScene {
     }
 
     private func publishHUD() {
-        let snapshotOrder = level.order.map {
+        let wave = level.waves.indices.contains(waveIndex) ? level.waves[waveIndex] : []
+        let snapshotOrder = wave.map {
             OrderProgress(kind: $0.kind, remaining: remaining[$0.kind] ?? 0, total: $0.count)
         }
         let time = timeLeft
         let comboValue = combo
+        let waveNow = waveIndex
+        let waves = level.waves.count
+        let cleaned = cleanedRatio()
         Task { @MainActor in
             self.bridge?.timeLeft = time
             self.bridge?.order = snapshotOrder
             self.bridge?.combo = comboValue
+            self.bridge?.waveIndex = waveNow
+            self.bridge?.waveCount = waves
+            self.bridge?.cleanedRatio = cleaned
         }
     }
 }

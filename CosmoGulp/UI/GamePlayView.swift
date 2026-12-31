@@ -116,6 +116,8 @@ struct GamePlayView: View {
                 ZibOrderCard(
                     mood: bridge.mood,
                     order: bridge.order,
+                    waveIndex: bridge.waveIndex,
+                    waveCount: bridge.waveCount,
                     maxWidth: compact ? 156 : 178,
                     maxHeight: size.height * (compact ? 0.34 : 0.30)
                 )
@@ -276,7 +278,7 @@ struct GamePlayView: View {
         return ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(spacing: 14) {
-                panelChrome(width: panelWidth, height: 210) {
+                panelChrome(width: panelWidth, height: 236) {
                     VStack(spacing: 8) {
                         Text(won ? "Level Complete!" : "Time's up!")
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -284,6 +286,10 @@ struct GamePlayView: View {
                             .minimumScaleFactor(0.7)
                         if won {
                             StarRow(filled: stars, size: 34)
+                            Text("Room cleaned \(Int((bridge.cleanedRatio * 100).rounded()))%")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                             Text("+\(coins) coins")
                                 .font(.system(size: 16, weight: .heavy, design: .rounded))
                                 .lineLimit(1)
@@ -326,10 +332,7 @@ struct GamePlayView: View {
     }
 
     private var liveStars: Int {
-        let ratio = bridge.timeLeft / max(bridge.timerTotal, 1)
-        if ratio >= 0.45 { return 3 }
-        if ratio >= 0.22 { return 2 }
-        return 1
+        GameBalance.stars(timeLeft: bridge.timeLeft, timer: bridge.timerTotal, cleaned: bridge.cleanedRatio)
     }
 
     private func timeString(_ value: Double) -> String {
@@ -442,7 +445,7 @@ final class PlayfieldHost: UIView {
             let hud = PassThroughWindow(windowScene: windowScene)
             hud.backgroundColor = .clear
             hud.windowLevel = .normal + 1
-            let root = UIViewController()
+            let root = HUDRootController()
             root.view = overlay
             hud.rootViewController = root
             hudWindow = hud
@@ -484,6 +487,12 @@ final class PlayfieldHost: UIView {
 
 /// Empty playfield areas return nil from the overlay, so the touch reaches the game window.
 final class PassThroughWindow: UIWindow {}
+
+/// The extra HUD window must hide the status bar the same way the game does.
+final class HUDRootController: UIViewController {
+    override var prefersStatusBarHidden: Bool { true }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .none }
+}
 
 /// Forwards empty playfield touches to SpriteKit, and keeps HUD buttons tappable.
 final class PlayfieldOverlayView: UIView {
@@ -608,6 +617,8 @@ extension GamePlayView {
 private struct ZibOrderCard: View {
     let mood: AlienMood
     let order: [OrderProgress]
+    let waveIndex: Int
+    let waveCount: Int
     let maxWidth: CGFloat
     let maxHeight: CGFloat
 
@@ -627,6 +638,11 @@ private struct ZibOrderCard: View {
 
     private var orderContents: some View {
         VStack(alignment: .leading, spacing: order.count > 2 ? 1 : 3) {
+            Text("Order \(waveIndex + 1)/\(waveCount)")
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             ForEach(order) { item in
                 HStack(spacing: 4) {
                     ArtImage(name: item.kind.orderIconName)
