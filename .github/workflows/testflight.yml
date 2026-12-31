@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -102,7 +104,7 @@ jobs:
             xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
             xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen "$screen"
             if [ "$screen" = "game" ] || [ "$screen" = "win" ]; then
-              sleep 20
+              sleep 8
             else
               sleep 4
             fi
@@ -112,7 +114,7 @@ jobs:
               bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
               if [ "$bytes" -lt 1200000 ]; then
                 echo "::error::Gameplay screenshot $file is only ${bytes} bytes; the scene likely did not render."
-                xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|Fatal|crash|Terminat|SpriteKit" || true
+                xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|CosmoGulp presentScene|Fatal|crash|Terminat|SpriteKit" || true
                 exit 1
               fi
             fi

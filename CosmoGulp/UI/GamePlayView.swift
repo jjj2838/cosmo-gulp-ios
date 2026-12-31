@@ -13,7 +13,7 @@ struct GamePlayView: View {
             let insets = resolvedInsets(geo.safeAreaInsets)
             ZStack {
                 if let scene {
-                    SpriteView(scene: scene, preferredFramesPerSecond: 120, options: [.ignoresSiblingOrder])
+                    SpriteKitContainer(scene: scene)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .ignoresSafeArea()
                         .accessibilityIdentifier("gameCanvas")
@@ -290,6 +290,34 @@ struct GamePlayView: View {
         Task { _ = await model.level(id: levelId) }
     }
 
+}
+
+private struct SpriteKitContainer: UIViewRepresentable {
+    let scene: SKScene
+
+    func makeUIView(context: Context) -> SKView {
+        let view = SKView()
+        view.preferredFramesPerSecond = 120
+        view.ignoresSiblingOrder = true
+        view.shouldCullNonVisibleNodes = true
+        view.isMultipleTouchEnabled = false
+        view.presentScene(scene)
+        NSLog("CosmoGulp presentScene bounds=\(view.bounds.size.width)x\(view.bounds.size.height)")
+        return view
+    }
+
+    func updateUIView(_ view: SKView, context: Context) {
+        if view.scene !== scene {
+            view.presentScene(scene)
+        }
+        let bounds = view.bounds.size
+        if bounds.width > 1, bounds.height > 1, scene.size != bounds {
+            scene.size = bounds
+        }
+    }
+}
+
+extension GamePlayView {
     private func resolvedInsets(_ proposed: EdgeInsets) -> EdgeInsets {
         if proposed.top > 1 || proposed.bottom > 1 { return proposed }
         let window = UIApplication.shared.connectedScenes
