@@ -14,21 +14,28 @@ struct LevelMapView: View {
                         SoundPlayer.shared.play(.tap)
                         model.openTitle()
                     } label: {
-                        ArtImage(name: "ui_button_pause")
-                            .frame(width: 52, height: 52)
-                            .overlay {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 18, weight: .black))
-                                    .foregroundStyle(.white)
-                            }
+                        ZStack {
+                            Circle()
+                                .fill(Color(red: 0.98, green: 0.72, blue: 0.18))
+                                .frame(width: 52, height: 52)
+                                .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 22, weight: .black))
+                                .foregroundStyle(.white)
+                        }
                     }
                     .accessibilityIdentifier("mapBackButton")
 
                     Spacer()
-                    Text("Toy Rooms")
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .shadow(radius: 3)
+                    VStack(spacing: 0) {
+                        Text("Toy Rooms")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .shadow(radius: 3)
+                        Text("Up to level \(model.progress.highestUnlocked)")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
                     Spacer()
                     coinPill
                 }
@@ -66,14 +73,7 @@ struct LevelMapView: View {
     }
 
     private var coinPill: some View {
-        ZStack {
-            ArtImage(name: "ui_coin_pill")
-                .frame(width: 118, height: 42)
-            Text("\(model.progress.coins)")
-                .font(.system(size: 14, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .offset(x: 6)
-        }
+        CoinPill(coins: model.progress.coins)
     }
 
     private func sectionHeader(start: Int) -> some View {
@@ -88,7 +88,7 @@ struct LevelMapView: View {
     }
 
     private func levelCell(_ level: Int) -> some View {
-        let unlocked = model.progress.isUnlocked(level)
+        let unlocked = level == 1 || model.progress.isUnlocked(level)
         let stars = model.progress.stars(for: level)
         let boss = LevelGenerator.bossKind(for: level)
         return Button {
@@ -99,18 +99,20 @@ struct LevelMapView: View {
             VStack(spacing: 4) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(unlocked ? Color(red: 0.45, green: 0.28, blue: 0.86) : Color.gray.opacity(0.55))
+                        .fill(unlocked ? Color(red: 0.45, green: 0.28, blue: 0.86) : Color.black.opacity(0.38))
                         .overlay {
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(boss == nil ? Color.white.opacity(0.35) : Color.yellow, lineWidth: boss == nil ? 1 : 2)
+                                .stroke(boss == nil ? Color.white.opacity(0.45) : Color.yellow, lineWidth: boss == nil ? 1.5 : 2.5)
                         }
-                    if unlocked {
+                    VStack(spacing: 1) {
                         Text("\(level)")
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
-                    } else {
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(.white.opacity(0.9))
+                        if !unlocked {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
                     }
                 }
                 .frame(height: 52)

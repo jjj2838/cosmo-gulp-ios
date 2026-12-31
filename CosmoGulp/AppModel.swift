@@ -19,14 +19,18 @@ final class AppModel: ObservableObject {
 
     init(store: ProgressStore = .shared) {
         self.store = store
+        var loaded = store.load()
+        loaded.normalize()
+        progress = loaded
+        SoundPlayer.shared.muted = loaded.muted
         if let forced = Self.screenshotScreen() {
             screen = forced
         }
-        Task { await refreshProgress() }
     }
 
     func refreshProgress() async {
-        let loaded = await store.loadAsync()
+        var loaded = await store.loadAsync()
+        loaded.normalize()
         progress = loaded
         SoundPlayer.shared.muted = loaded.muted
     }

@@ -53,7 +53,7 @@ struct GamePlayView: View {
                 coinPill
             }
             .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .padding(.top, 54)
 
             orderHeader
             Spacer()
@@ -74,14 +74,7 @@ struct GamePlayView: View {
     }
 
     private var coinPill: some View {
-        ZStack {
-            ArtImage(name: "ui_coin_pill")
-                .frame(width: 118, height: 42)
-            Text("\(model.progress.coins)")
-                .font(.system(size: 14, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .offset(x: 4)
-        }
+        CoinPill(coins: model.progress.coins)
     }
 
     private var progressBar: some View {
@@ -97,10 +90,10 @@ struct GamePlayView: View {
     private var orderHeader: some View {
         HStack(alignment: .top, spacing: 6) {
             ArtImage(name: bridge.mood.imageName)
-                .frame(width: 92, height: 128)
+                .frame(width: 108, height: 150)
             ZStack {
                 ArtImage(name: "order_card_blank")
-                    .frame(width: 210, height: 132)
+                    .frame(width: 220, height: 138)
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(bridge.order) { item in
                         HStack(spacing: 6) {
@@ -157,14 +150,13 @@ struct GamePlayView: View {
                 scene?.useMagnet()
             } label: {
                 ZStack(alignment: .bottom) {
-                    ArtImage(name: "ui_button_magnet")
+                    ArtImage(name: "ui_button_magnet_blank")
                         .frame(width: 78, height: 78)
-                    Text("x\(bridge.magnetsLeft)")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
+                    Text("Magnet x\(bridge.magnetsLeft)")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .background(.purple, in: Capsule())
-                        .offset(y: 6)
+                        .shadow(color: .black.opacity(0.4), radius: 1, y: 1)
+                        .padding(.bottom, 8)
                 }
             }
             .disabled(bridge.magnetsLeft <= 0 || bridge.outcome != .playing)

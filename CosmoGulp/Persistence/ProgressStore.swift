@@ -20,7 +20,13 @@ struct PlayerProgress: Codable, Equatable {
     }
 
     func isUnlocked(_ level: Int) -> Bool {
-        level <= highestUnlocked
+        level <= max(1, highestUnlocked)
+    }
+
+    mutating func normalize() {
+        highestUnlocked = min(max(1, highestUnlocked), LevelGenerator.levelCount)
+        coins = max(0, coins)
+        magnetStock = max(0, magnetStock)
     }
 }
 
@@ -42,7 +48,9 @@ final class ProgressStore: @unchecked Sendable {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.fileURL = dir.appendingPathComponent("progress.json")
         }
-        cached = Self.read(from: self.fileURL) ?? .empty
+        var loaded = Self.read(from: self.fileURL) ?? .empty
+        loaded.normalize()
+        cached = loaded
     }
 
     func load() -> PlayerProgress {
@@ -83,7 +91,9 @@ final class ProgressStore: @unchecked Sendable {
     /// Reloads from disk, matching a cold app launch.
     func reloadFromDisk() -> PlayerProgress {
         queue.sync {
-            cached = Self.read(from: fileURL) ?? cached
+            var loaded = Self.read(from: fileURL) ?? cached
+            loaded.normalize()
+            cached = loaded
             return cached
         }
     }

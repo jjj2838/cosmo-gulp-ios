@@ -35,6 +35,8 @@ final class LevelAndProgressTests: XCTestCase {
 
         let relaunched = ProgressStore(fileURL: url)
         let loaded = relaunched.load()
+        XCTAssertTrue(PlayerProgress.empty.isUnlocked(1))
+        XCTAssertFalse(PlayerProgress.empty.isUnlocked(2))
         XCTAssertEqual(loaded.highestUnlocked, 3)
         XCTAssertEqual(loaded.stars(for: 1), 3)
         XCTAssertEqual(loaded.stars(for: 2), 2)

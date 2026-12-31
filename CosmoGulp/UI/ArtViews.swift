@@ -52,6 +52,23 @@ struct SpringPressStyle: ButtonStyle {
     }
 }
 
+struct CoinPill: View {
+    let coins: Int
+
+    var body: some View {
+        ZStack {
+            ArtImage(name: "ui_coin_pill")
+                .frame(width: 132, height: 46)
+            Text(coins.formatted())
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                .frame(width: 62)
+                .offset(x: 4)
+        }
+    }
+}
+
 struct StarRow: View {
     let filled: Int
     var size: CGFloat = 28
