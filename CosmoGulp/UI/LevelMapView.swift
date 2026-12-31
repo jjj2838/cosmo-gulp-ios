@@ -27,15 +27,10 @@ struct LevelMapView: View {
                     .accessibilityIdentifier("mapBackButton")
 
                     Spacer()
-                    VStack(spacing: 0) {
-                        Text("Toy Rooms")
-                            .font(.system(size: 28, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                            .shadow(radius: 3)
-                        Text("Up to level \(model.progress.highestUnlocked)")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
-                    }
+                    Text("Toy Rooms")
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 3)
                     Spacer()
                     coinPill
                 }
@@ -65,7 +60,9 @@ struct LevelMapView: View {
                     }
                     .accessibilityIdentifier("levelMap")
                     .onAppear {
-                        proxy.scrollTo(model.progress.highestUnlocked, anchor: .center)
+                        if model.progress.highestUnlocked > 10 {
+                            proxy.scrollTo(model.progress.highestUnlocked, anchor: .center)
+                        }
                     }
                 }
             }
