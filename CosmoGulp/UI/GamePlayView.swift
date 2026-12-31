@@ -39,7 +39,9 @@ struct GamePlayView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .onAppear { start(size: geo.size) }
-            .task(id: levelId) { start(size: geo.size) }
+            .task(id: "\(levelId)-\(Int(geo.size.width))x\(Int(geo.size.height))") {
+                start(size: geo.size)
+            }
             .onChange(of: geo.size) { _, newSize in
                 start(size: newSize)
                 scene?.size = newSize
@@ -268,7 +270,11 @@ struct GamePlayView: View {
     }
 
     private func start(size: CGSize) {
-        guard scene == nil, size.width > 1, size.height > 1 else { return }
+        guard scene == nil, size.width > 1, size.height > 1 else {
+            NSLog("CosmoGulp start skipped size=\(size.width)x\(size.height) scene=\(scene == nil ? "nil" : "set")")
+            return
+        }
+        NSLog("CosmoGulp start level \(levelId) size=\(size.width)x\(size.height)")
         // Build the scene immediately so the playfield is on screen even if a
         // background level task is delayed on a freshly booted simulator.
         let level = LevelGenerator.level(id: levelId)
