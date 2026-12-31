@@ -131,6 +131,7 @@ final class GameScene: SKScene {
         // Follow uses the real frame time so a hitch still catches the finger within the smoothing window.
         followHole(dt: min(0.1, max(1.0 / 240.0, raw)))
         updateToys(dt: dt, now: currentTime)
+        hideToysUnderHUD()
         updateCamera(dt: dt, snap: false)
         if currentTime >= moodResetAt {
             Task { @MainActor in
@@ -478,6 +479,22 @@ final class GameScene: SKScene {
         floatText(tier == 1 ? "Medium!" : "Large!", color: SKColor(red: 0.55, green: 0.95, blue: 1, alpha: 1), at: hole.position)
         mediumHaptic.impactOccurred()
         shake(intensity: 6)
+    }
+
+    /// SpriteKit can composite above the HUD window, so toys that scroll into the HUD bands are hidden.
+    private func hideToysUnderHUD() {
+        guard let view else { return }
+        let topBand = view.bounds.height * 0.18
+        let bottomBand = view.bounds.height - 128
+        let cardWidth = view.bounds.width * 0.48
+        let cardBottom = view.bounds.height * 0.42
+        for toy in toys where !toy.consumed && !toy.swallowing {
+            let point = convertPoint(toView: toy.position)
+            let underTop = point.y < topBand
+            let underCard = point.x < cardWidth && point.y < cardBottom
+            let underBottom = point.y > bottomBand
+            toy.alpha = (underTop || underCard || underBottom) ? 0 : 1
+        }
     }
 
     private func refreshOrderedGlow() {
