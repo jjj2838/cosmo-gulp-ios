@@ -39,6 +39,7 @@ struct GamePlayView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .onAppear { start(size: geo.size) }
+            .task(id: levelId) { start(size: geo.size) }
             .onChange(of: geo.size) { _, newSize in
                 start(size: newSize)
                 scene?.size = newSize
@@ -268,20 +269,19 @@ struct GamePlayView: View {
 
     private func start(size: CGSize) {
         guard scene == nil, size.width > 1, size.height > 1 else { return }
-        Task {
-            let level = await model.level(id: levelId)
-            await MainActor.run {
-                bridge.bind(level: level, coins: model.progress.coins, magnets: 3)
-                let made = GameScene(level: level, size: size, bridge: bridge)
-                bridge.scene = made
-                scene = made
-                if model.screenshotScreen == "win" {
-                    bridge.showLesson = false
-                    bridge.mood = .happy
-                    bridge.outcome = .won(stars: 2, coins: 124)
-                }
-            }
+        // Build the scene immediately so the playfield is on screen even if a
+        // background level task is delayed on a freshly booted simulator.
+        let level = LevelGenerator.level(id: levelId)
+        bridge.bind(level: level, coins: model.progress.coins, magnets: 3)
+        let made = GameScene(level: level, size: size, bridge: bridge)
+        bridge.scene = made
+        scene = made
+        if model.screenshotScreen == "win" {
+            bridge.showLesson = false
+            bridge.mood = .happy
+            bridge.outcome = .won(stars: 2, coins: 124)
         }
+        Task { _ = await model.level(id: levelId) }
     }
 
     private func resolvedInsets(_ proposed: EdgeInsets) -> EdgeInsets {
@@ -325,7 +325,8 @@ private struct ZibOrderCard: View {
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.45)
+                        .allowsTightening(true)
                 }
             }
             HStack(spacing: 5) {
@@ -334,10 +335,12 @@ private struct ZibOrderCard: View {
                 Text("HATED!")
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .foregroundStyle(.red)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 }

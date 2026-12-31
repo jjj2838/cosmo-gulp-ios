@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -107,6 +109,15 @@ jobs:
               sleep 4
             fi
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
+            if [ "$screen" = "game" ]; then
+              local bytes
+              bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
+              if [ "$bytes" -lt 1200000 ]; then
+                echo "::error::Gameplay screenshot $file is only ${bytes} bytes; the scene likely did not render."
+                xcrun simctl spawn "$udid" log show --last 2m --predicate 'process == "CosmoGulp"' --style compact | tail -80 || true
+                exit 1
+              fi
+            fi
           }
 
           FIRST_UDID=""

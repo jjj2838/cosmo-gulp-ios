@@ -27,9 +27,9 @@ enum AlienMood: String {
     /// Normalized rect of the blank card Zib is holding, origin at the top-left.
     var cardRect: CGRect {
         switch self {
-        case .neutral: return CGRect(x: 0.18, y: 0.50, width: 0.64, height: 0.36)
-        case .happy: return CGRect(x: 0.19, y: 0.53, width: 0.62, height: 0.28)
-        case .annoyed: return CGRect(x: 0.16, y: 0.57, width: 0.62, height: 0.28)
+        case .neutral: return CGRect(x: 0.16, y: 0.50, width: 0.68, height: 0.36)
+        case .happy: return CGRect(x: 0.17, y: 0.53, width: 0.66, height: 0.28)
+        case .annoyed: return CGRect(x: 0.15, y: 0.57, width: 0.66, height: 0.28)
         }
     }
 }
