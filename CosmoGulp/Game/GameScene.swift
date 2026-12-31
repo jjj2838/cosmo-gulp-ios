@@ -17,8 +17,10 @@ final class GameScene: SKScene {
     private var holeRadius: CGFloat = 40
     private var holeTarget = CGPoint.zero
     private var holeVelocity = CGVector.zero
-    private var lastTouch: CGPoint?
+    private var followFinger: CGPoint?
+    private var followOffset = CGPoint.zero
     private var dragging = false
+    private let fingerLiftPoints: CGFloat = 100
 
     private var timeLeft: Double = 0
     private var combo = 0
@@ -70,35 +72,34 @@ final class GameScene: SKScene {
         }
     }
 
-    // MARK: - Touch steering (relative drag; the hole never jumps under the finger)
+    // MARK: - Touch steering (direct follow, hole stays above the finger)
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !finished, bridge?.paused != true, let touch = touches.first, let view else { return }
+        guard !finished, bridge?.paused != true, let touch = touches.first else { return }
+        let finger = touch.location(in: self)
         dragging = true
-        lastTouch = touch.location(in: view)
+        followFinger = finger
+        // Keep the hole where it is on touch-down so it does not jump under the thumb.
+        followOffset = CGPoint(x: hole.position.x - finger.x, y: hole.position.y - finger.y)
+        holeTarget = hole.position
+        holeVelocity = .zero
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard dragging, !finished, bridge?.paused != true, let touch = touches.first, let last = lastTouch, let view else { return }
-        let now = touch.location(in: view)
-        let dx = now.x - last.x
-        let dy = last.y - now.y
-        let zoom = max(cameraNode.xScale, 0.01)
-        holeTarget = clamp(CGPoint(
-            x: holeTarget.x + dx * zoom,
-            y: holeTarget.y + dy * zoom
-        ))
-        lastTouch = now
+        guard dragging, !finished, bridge?.paused != true, let touch = touches.first else { return }
+        followFinger = touch.location(in: self)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         dragging = false
-        lastTouch = nil
+        followFinger = nil
+        holeVelocity = .zero
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         dragging = false
-        lastTouch = nil
+        followFinger = nil
+        holeVelocity = .zero
     }
 
     // MARK: - Loop
@@ -116,7 +117,7 @@ final class GameScene: SKScene {
             return
         }
 
-        steerHole(dt: dt)
+        followHole(dt: dt)
         updateToys(dt: dt, now: currentTime)
         updateCamera(dt: dt, snap: false)
         if currentTime >= moodResetAt {
@@ -278,49 +279,28 @@ final class GameScene: SKScene {
         }
     }
 
-    private func steerHole(dt: TimeInterval) {
-        let dx = holeTarget.x - hole.position.x
-        let dy = holeTarget.y - hole.position.y
-        let dist = hypot(dx, dy)
-        let maxSpeed = CGFloat(GameBalance.holeSpeed) * unit
-        let desired: CGVector
-        if dist > 0.6 {
-            let eased = min(maxSpeed, dist * 5.2)
-            desired = CGVector(dx: dx / dist * eased, dy: dy / dist * eased)
-        } else {
-            desired = .zero
-        }
+    private func followHole(dt: TimeInterval) {
+        guard dragging, let finger = followFinger else { return }
 
-        let accel = maxSpeed * 7.5
-        var vx = desired.dx - holeVelocity.dx
-        var vy = desired.dy - holeVelocity.dy
-        let delta = hypot(vx, vy)
-        let maxDelta = accel * CGFloat(dt)
-        if delta > maxDelta, delta > 0 {
-            vx = vx / delta * maxDelta
-            vy = vy / delta * maxDelta
-            holeVelocity.dx += vx
-            holeVelocity.dy += vy
-        } else {
-            holeVelocity = desired
-        }
+        let zoom = max(cameraNode.yScale, 0.01)
+        let desiredOffset = CGPoint(x: 0, y: fingerLiftPoints * zoom)
+        // Settle onto the fixed lift quickly, without a touch-down teleport.
+        let settle = CGFloat(1 - exp(-dt / 0.030))
+        followOffset.x += (desiredOffset.x - followOffset.x) * settle
+        followOffset.y += (desiredOffset.y - followOffset.y) * settle
 
-        let speed = hypot(holeVelocity.dx, holeVelocity.dy)
-        if speed > maxSpeed, speed > 0 {
-            holeVelocity.dx = holeVelocity.dx / speed * maxSpeed
-            holeVelocity.dy = holeVelocity.dy / speed * maxSpeed
-        }
+        holeTarget = clamp(CGPoint(
+            x: finger.x + followOffset.x,
+            y: finger.y + followOffset.y
+        ))
 
-        hole.position = CGPoint(
-            x: hole.position.x + holeVelocity.dx * CGFloat(dt),
-            y: hole.position.y + holeVelocity.dy * CGFloat(dt)
-        )
-        let clamped = clamp(hole.position)
-        if clamped != hole.position {
-            holeVelocity = .zero
-            hole.position = clamped
-            holeTarget = clamped
-        }
+        // Light smoothing only: about 95% caught up within 70 ms, with no speed cap.
+        let catchUp = CGFloat(1 - exp(-dt / 0.023))
+        hole.position = clamp(CGPoint(
+            x: hole.position.x + (holeTarget.x - hole.position.x) * catchUp,
+            y: hole.position.y + (holeTarget.y - hole.position.y) * catchUp
+        ))
+        holeVelocity = .zero
     }
 
     // MARK: - Toys
@@ -536,7 +516,7 @@ final class GameScene: SKScene {
         if snap {
             cameraFocus = CGPoint(x: x, y: y)
         } else {
-            let follow = CGFloat(1 - exp(-7.5 * dt))
+            let follow = CGFloat(1 - exp(-10 * dt))
             cameraFocus = CGPoint(
                 x: cameraFocus.x + (x - cameraFocus.x) * follow,
                 y: cameraFocus.y + (y - cameraFocus.y) * follow

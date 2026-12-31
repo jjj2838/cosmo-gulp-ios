@@ -83,9 +83,13 @@ final class GameBridge: ObservableObject {
         orderUpAvailable = true
         lessonTitle = level.lessonTitle
         lessonBody = level.lessonBody
-        let screenshotGame = ProcessInfo.processInfo.arguments.contains("game")
-            && ProcessInfo.processInfo.arguments.contains("-screenshotScreen")
-        showLesson = level.lessonTitle != nil && !screenshotGame
+        let args = ProcessInfo.processInfo.arguments
+        let screenshotScreen: String? = {
+            guard let index = args.firstIndex(of: "-screenshotScreen"), args.indices.contains(index + 1) else { return nil }
+            return args[index + 1]
+        }()
+        let hideLesson = screenshotScreen == "game" || screenshotScreen == "win" || screenshotScreen == "pause"
+        showLesson = level.lessonTitle != nil && !hideLesson
         self.coins = coins
     }
 }

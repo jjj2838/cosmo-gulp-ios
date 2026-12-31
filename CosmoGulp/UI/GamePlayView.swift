@@ -21,21 +21,29 @@ struct GamePlayView: View {
                     Color(red: 0.42, green: 0.48, blue: 0.58)
                         .ignoresSafeArea()
                 }
-
+            }
+            .overlay {
                 hudScrim(insets: insets)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
                 hud(size: geo.size, insets: insets)
-
+            }
+            .overlay {
                 if bridge.showLesson, let title = bridge.lessonTitle {
-                    lessonCard(title: title, body: bridge.lessonBody ?? "")
+                    lessonCard(title: title, body: bridge.lessonBody ?? "", size: geo.size)
                 }
+            }
+            .overlay {
                 if bridge.paused && bridge.outcome == .playing {
-                    pausePanel
+                    pausePanel(size: geo.size)
                 }
+            }
+            .overlay {
                 if case .won(let stars, let coins) = bridge.outcome {
-                    resultPanel(won: true, stars: stars, coins: coins)
-                }
-                if bridge.outcome == .lost {
-                    resultPanel(won: false, stars: 0, coins: 0)
+                    resultPanel(won: true, stars: stars, coins: coins, size: geo.size)
+                } else if bridge.outcome == .lost {
+                    resultPanel(won: false, stars: 0, coins: 0, size: geo.size)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -88,7 +96,12 @@ struct GamePlayView: View {
                 coinPill
             }
             .padding(.horizontal, 10)
-            .zIndex(2)
+            .padding(.vertical, 6)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.black.opacity(0.28))
+            }
+            .padding(.horizontal, 8)
 
             HStack {
                 ZibOrderCard(
@@ -183,80 +196,95 @@ struct GamePlayView: View {
         .padding(.horizontal, 14)
     }
 
-    private func lessonCard(title: String, body: String) -> some View {
-        VStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
-            Text(body)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .multilineTextAlignment(.center)
-            KitButton(title: "Got it") {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                    bridge.showLesson = false
+    private func lessonCard(title: String, body: String, size: CGSize) -> some View {
+        let panelWidth = min(size.width - 36, 332)
+        let panelHeight = min(max(size.height * 0.34, 236), 292)
+        return ZStack {
+            Color.black.opacity(0.28).ignoresSafeArea()
+            panelChrome(width: panelWidth, height: panelHeight) {
+                VStack(spacing: 10) {
+                    Text(title)
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    Text(body)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4)
+                        .minimumScaleFactor(0.62)
+                        .fixedSize(horizontal: false, vertical: true)
+                    PlainKitButton(title: "Got it") {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            bridge.showLesson = false
+                        }
+                    }
+                    .frame(width: min(168, panelWidth - 72), height: 52)
+                    .accessibilityIdentifier("lessonGotIt")
                 }
+                .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
             }
-            .frame(width: 180, height: 64)
-        }
-        .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
-        .padding(22)
-        .background {
-            ArtImage(name: "ui_panel_level_complete")
-                .frame(width: 300, height: 220)
         }
         .transition(.scale.combined(with: .opacity))
     }
 
-    private var pausePanel: some View {
-        ZStack {
+    private func pausePanel(size: CGSize) -> some View {
+        let panelWidth = min(size.width - 36, 320)
+        return ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
-            VStack(spacing: 12) {
-                Text("Paused")
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
-                KitButton(title: "Resume") {
-                    bridge.paused = false
-                    scene?.setPaused(false)
+            panelChrome(width: panelWidth, height: 292) {
+                VStack(spacing: 12) {
+                    Text("Paused")
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    KitButton(title: "Resume") {
+                        bridge.paused = false
+                        scene?.setPaused(false)
+                    }
+                    .frame(height: 54)
+                    KitButton(title: model.progress.muted ? "Sound Off" : "Sound On") {
+                        model.toggleMute()
+                    }
+                    .frame(height: 54)
+                    KitButton(title: "Level Map") {
+                        model.openMap()
+                    }
+                    .frame(height: 54)
                 }
-                .frame(height: 58)
-                KitButton(title: model.progress.muted ? "Sound Off" : "Sound On") {
-                    model.toggleMute()
-                }
-                .frame(height: 58)
-                KitButton(title: "Level Map") {
-                    model.openMap()
-                }
-                .frame(height: 58)
-            }
-            .frame(width: 210)
-            .padding(22)
-            .background {
-                ArtImage(name: "ui_panel_level_complete")
-                    .frame(width: 310, height: 280)
+                .frame(maxWidth: panelWidth - 72)
             }
         }
     }
 
-    private func resultPanel(won: Bool, stars: Int, coins: Int) -> some View {
-        ZStack {
+    private func resultPanel(won: Bool, stars: Int, coins: Int, size: CGSize) -> some View {
+        let panelWidth = min(size.width - 36, 320)
+        let buttonWidth = min(148, (panelWidth - 16) / 2)
+        return ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(spacing: 14) {
-                ZStack {
-                    ArtImage(name: "ui_panel_level_complete")
-                        .frame(width: 300, height: 210)
+                panelChrome(width: panelWidth, height: 210) {
                     VStack(spacing: 8) {
                         Text(won ? "Level Complete!" : "Time's up!")
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         if won {
                             StarRow(filled: stars, size: 34)
                             Text("+\(coins) coins")
                                 .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         } else {
                             Text("Zib still needs those toys.")
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.7)
                         }
                     }
                     .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
-                    .padding(.horizontal, 24)
                 }
                 HStack(spacing: 12) {
                     KitButton(title: won ? "Next" : "Retry") {
@@ -267,14 +295,14 @@ struct GamePlayView: View {
                             model.startLevel(levelId)
                         }
                     }
-                    .frame(width: 148, height: 68)
+                    .frame(width: buttonWidth, height: 68)
                     KitButton(title: "Map") {
                         if won {
                             model.finishWin(level: levelId, stars: stars, coins: coins)
                         }
                         model.openMap()
                     }
-                    .frame(width: 148, height: 68)
+                    .frame(width: buttonWidth, height: 68)
                 }
             }
         }
@@ -313,6 +341,11 @@ struct GamePlayView: View {
             bridge.mood = .happy
             bridge.outcome = .won(stars: 2, coins: 124)
         }
+        if model.screenshotScreen == "pause" {
+            bridge.showLesson = false
+            bridge.paused = true
+            made.setPaused(true)
+        }
         Task { _ = await model.level(id: levelId) }
     }
 
@@ -321,20 +354,41 @@ struct GamePlayView: View {
 private struct SpriteKitContainer: UIViewRepresentable {
     let scene: SKScene
 
-    func makeUIView(context: Context) -> PlayfieldView {
-        let view = PlayfieldView()
-        view.preferredFramesPerSecond = 60
-        view.ignoresSiblingOrder = true
-        view.shouldCullNonVisibleNodes = true
-        view.isMultipleTouchEnabled = false
-        view.isOpaque = true
-        view.pendingScene = scene
-        return view
+    func makeUIView(context: Context) -> PlayfieldHost {
+        let host = PlayfieldHost()
+        host.playfield.pendingScene = scene
+        return host
     }
 
-    func updateUIView(_ view: PlayfieldView, context: Context) {
-        view.pendingScene = scene
-        view.presentIfReady()
+    func updateUIView(_ host: PlayfieldHost, context: Context) {
+        host.playfield.pendingScene = scene
+        host.playfield.presentIfReady()
+    }
+}
+
+/// Hosts the Metal playfield in a plain UIView so SwiftUI HUD overlays stay above it.
+final class PlayfieldHost: UIView {
+    let playfield = PlayfieldView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        backgroundColor = UIColor(red: 0.42, green: 0.48, blue: 0.58, alpha: 1)
+        playfield.preferredFramesPerSecond = 120
+        playfield.ignoresSiblingOrder = true
+        playfield.shouldCullNonVisibleNodes = true
+        playfield.isMultipleTouchEnabled = false
+        playfield.isOpaque = true
+        playfield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(playfield)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        playfield.frame = bounds
+        playfield.presentIfReady()
     }
 }
 
@@ -364,6 +418,24 @@ final class PlayfieldView: SKView {
             pendingScene.size = bounds.size
         }
         isPaused = false
+        preferredFramesPerSecond = 120
+    }
+}
+
+extension GamePlayView {
+    fileprivate func panelChrome<Content: View>(width: CGFloat, height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        ZStack {
+            Image("ui_panel_level_complete")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: width, height: height)
+            content()
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+                .frame(width: width, height: height)
+        }
+        .frame(width: width, height: height)
+        .clipped()
     }
 }
 

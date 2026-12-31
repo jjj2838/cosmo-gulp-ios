@@ -194,7 +194,7 @@ jobs:
             local file="$3"
             xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
             xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen "$screen"
-            if [ "$screen" = "game" ] || [ "$screen" = "win" ]; then
+            if [ "$screen" = "game" ] || [ "$screen" = "win" ] || [ "$screen" = "pause" ] || [ "$screen" = "lesson" ]; then
               sleep 8
             else
               sleep 4
@@ -223,6 +223,16 @@ jobs:
             fi
           }
 
+          capture_lesson() {
+            local udid="$1"
+            local level="$2"
+            local file="$3"
+            xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
+            xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen lesson -screenshotLessonLevel "$level"
+            sleep 8
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
+          }
+
           FIRST_UDID=""
           while IFS='|' read -r slug name udid; do
             echo "Capturing on $name ($udid)"
@@ -240,6 +250,10 @@ jobs:
             fi
             capture "$udid" game "${slug}-gameplay.png"
             capture "$udid" win "${slug}-level-complete.png"
+            capture_lesson "$udid" 3 "${slug}-lesson-socks.png"
+            capture_lesson "$udid" 5 "${slug}-lesson-grow.png"
+            capture_lesson "$udid" 6 "${slug}-lesson-bigger.png"
+            capture "$udid" pause "${slug}-pause.png"
             xcrun simctl shutdown "$udid" || true
           done < /tmp/cosmo-sims.txt
 

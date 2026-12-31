@@ -84,7 +84,8 @@ final class AppModel: ObservableObject {
         }
         switch args[index + 1] {
         case "map": return .map
-        case "game", "win": return .play(1)
+        case "game", "win", "pause": return .play(1)
+        case "lesson": return .play(Self.screenshotLessonLevel())
         default: return .title
         }
     }
@@ -98,4 +99,13 @@ final class AppModel: ObservableObject {
     }
 
     var isScreenshotRun: Bool { screenshotScreen != nil }
+
+    private static func screenshotLessonLevel() -> Int {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-screenshotLessonLevel"), args.indices.contains(index + 1),
+              let level = Int(args[index + 1]) else {
+            return 5
+        }
+        return min(max(level, 1), LevelGenerator.levelCount)
+    }
 }

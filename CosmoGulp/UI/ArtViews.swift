@@ -66,6 +66,44 @@ struct KitButton: View {
     }
 }
 
+/// Styled action button with no gift icon, for tutorial and panel confirmations.
+struct PlainKitButton: View {
+    let title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.33, green: 0.68, blue: 0.98),
+                                    Color(red: 0.12, green: 0.42, blue: 0.90)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(Color.white.opacity(0.55), lineWidth: 2)
+                        }
+                        .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+                }
+        }
+        .buttonStyle(SpringPressStyle())
+    }
+}
+
 struct SpringPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
