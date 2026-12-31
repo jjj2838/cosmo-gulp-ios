@@ -8,10 +8,6 @@ on:
         required: false
         type: string
         default: "1"
-  # Temporary: this agent's GitHub token cannot create a workflow_dispatch event.
-  # The follow-up commit removes this push trigger after the build_number=1 run starts.
-  push:
-    branches: [main]
 
 jobs:
   screenshots:
