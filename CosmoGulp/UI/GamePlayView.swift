@@ -7,43 +7,25 @@ struct GamePlayView: View {
     let levelId: Int
     @StateObject private var bridge = GameBridge()
     @State private var scene: GameScene?
+    @State private var hitMap = PlayfieldHitMap()
 
     var body: some View {
         GeometryReader { geo in
             let insets = resolvedInsets(geo.safeAreaInsets)
             ZStack {
                 if let scene {
-                    SpriteKitContainer(scene: scene)
+                    SpriteKitContainer(
+                        scene: scene,
+                        chrome: AnyView(playChrome(size: geo.size, insets: insets)),
+                        blocksPlayfield: blocksPlayfield,
+                        hitMap: hitMap
+                    )
                         .frame(width: geo.size.width, height: geo.size.height)
                         .ignoresSafeArea()
                         .accessibilityIdentifier("gameCanvas")
                 } else {
                     Color(red: 0.42, green: 0.48, blue: 0.58)
                         .ignoresSafeArea()
-                }
-            }
-            .overlay {
-                hudScrim(insets: insets)
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                hud(size: geo.size, insets: insets)
-            }
-            .overlay {
-                if bridge.showLesson, let title = bridge.lessonTitle {
-                    lessonCard(title: title, body: bridge.lessonBody ?? "", size: geo.size)
-                }
-            }
-            .overlay {
-                if bridge.paused && bridge.outcome == .playing {
-                    pausePanel(size: geo.size)
-                }
-            }
-            .overlay {
-                if case .won(let stars, let coins) = bridge.outcome {
-                    resultPanel(won: true, stars: stars, coins: coins, size: geo.size)
-                } else if bridge.outcome == .lost {
-                    resultPanel(won: false, stars: 0, coins: 0, size: geo.size)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -60,6 +42,33 @@ struct GamePlayView: View {
             }
         }
         .ignoresSafeArea()
+    }
+
+    private var blocksPlayfield: Bool {
+        bridge.showLesson || (bridge.paused && bridge.outcome == .playing) || bridge.outcome != .playing
+    }
+
+    /// HUD lives inside the SKView so SpriteKit toys cannot composite above the timer, stars, or buttons.
+    private func playChrome(size: CGSize, insets: EdgeInsets) -> some View {
+        ZStack {
+            hudScrim(insets: insets)
+                .allowsHitTesting(false)
+            hud(size: size, insets: insets)
+            if bridge.showLesson, let title = bridge.lessonTitle {
+                lessonCard(title: title, body: bridge.lessonBody ?? "", size: size)
+            }
+            if bridge.paused && bridge.outcome == .playing {
+                pausePanel(size: size)
+            }
+            if case .won(let stars, let coins) = bridge.outcome {
+                resultPanel(won: true, stars: stars, coins: coins, size: size)
+            } else if bridge.outcome == .lost {
+                resultPanel(won: false, stars: 0, coins: 0, size: size)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .coordinateSpace(name: "playfieldHUD")
+        .environment(\.playfieldHitMap, hitMap)
     }
 
     private func hudScrim(insets: EdgeInsets) -> some View {
@@ -160,6 +169,7 @@ struct GamePlayView: View {
                     .frame(width: compact ? 60 : 68, height: compact ? 60 : 68)
             }
             .accessibilityIdentifier("pauseButton")
+            .playfieldHitTarget("pause")
 
             Spacer()
 
@@ -172,6 +182,7 @@ struct GamePlayView: View {
             }
             .disabled(!bridge.orderUpAvailable || bridge.outcome != .playing)
             .accessibilityIdentifier("orderUpButton")
+            .playfieldHitTarget("orderUp")
 
             Spacer()
 
@@ -192,6 +203,7 @@ struct GamePlayView: View {
             }
             .disabled(bridge.magnetsLeft <= 0 || bridge.outcome != .playing)
             .accessibilityIdentifier("magnetButton")
+            .playfieldHitTarget("magnet")
         }
         .padding(.horizontal, 14)
     }
@@ -221,6 +233,7 @@ struct GamePlayView: View {
                     }
                     .frame(width: min(168, panelWidth - 72), height: 52)
                     .accessibilityIdentifier("lessonGotIt")
+                    .playfieldHitTarget("gotIt")
                 }
                 .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
             }
@@ -352,22 +365,29 @@ struct GamePlayView: View {
 
 private struct SpriteKitContainer: UIViewRepresentable {
     let scene: SKScene
+    let chrome: AnyView
+    let blocksPlayfield: Bool
+    let hitMap: PlayfieldHitMap
 
     func makeUIView(context: Context) -> PlayfieldHost {
         let host = PlayfieldHost()
         host.playfield.pendingScene = scene
+        host.setChrome(chrome, blocksPlayfield: blocksPlayfield, hitMap: hitMap)
         return host
     }
 
     func updateUIView(_ host: PlayfieldHost, context: Context) {
         host.playfield.pendingScene = scene
+        host.setChrome(chrome, blocksPlayfield: blocksPlayfield, hitMap: hitMap)
         host.playfield.presentIfReady()
     }
 }
 
-/// Hosts the Metal playfield in a plain UIView so SwiftUI HUD overlays stay above it.
+/// Hosts the Metal playfield. The HUD is a subview of the SKView so it draws above SpriteKit.
 final class PlayfieldHost: UIView {
     let playfield = PlayfieldView()
+    private var hosting: UIHostingController<AnyView>?
+    private let overlay = PlayfieldOverlayView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -380,14 +400,108 @@ final class PlayfieldHost: UIView {
         playfield.isOpaque = true
         playfield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(playfield)
+        overlay.backgroundColor = .clear
+        overlay.isOpaque = false
+        playfield.attachOverlay(overlay)
     }
 
     required init?(coder: NSCoder) { nil }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        attachHostingControllerIfNeeded()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         playfield.frame = bounds
+        overlay.frame = playfield.bounds
+        hosting?.view.frame = overlay.bounds
+        attachHostingControllerIfNeeded()
         playfield.presentIfReady()
+    }
+
+    private func attachHostingControllerIfNeeded() {
+        guard let hosting, hosting.parent == nil else { return }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let parent = current as? UIViewController {
+                parent.addChild(hosting)
+                hosting.didMove(toParent: parent)
+                return
+            }
+            responder = current.next
+        }
+    }
+
+    func setChrome(_ chrome: AnyView, blocksPlayfield: Bool, hitMap: PlayfieldHitMap) {
+        overlay.blocksPlayfield = blocksPlayfield
+        overlay.hitMap = hitMap
+        if let hosting {
+            hosting.rootView = chrome
+        } else {
+            let hosting = UIHostingController(rootView: chrome)
+            hosting.view.backgroundColor = .clear
+            hosting.view.isOpaque = false
+            hosting.safeAreaRegions = []
+            self.hosting = hosting
+            overlay.addSubview(hosting.view)
+            hosting.view.frame = overlay.bounds
+        }
+    }
+}
+
+/// Forwards empty playfield touches to SpriteKit, and keeps HUD buttons tappable.
+final class PlayfieldOverlayView: UIView {
+    var blocksPlayfield = false
+    var hitMap: PlayfieldHitMap?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if blocksPlayfield {
+            return super.hitTest(point, with: event) ?? self
+        }
+        guard let rects = hitMap?.rects.values else { return nil }
+        let hitsButton = rects.contains { $0.insetBy(dx: -10, dy: -10).contains(point) }
+        guard hitsButton else { return nil }
+        return super.hitTest(point, with: event)
+    }
+}
+
+final class PlayfieldHitMap {
+    var rects: [String: CGRect] = [:]
+}
+
+private struct PlayfieldHitMapKey: EnvironmentKey {
+    static let defaultValue: PlayfieldHitMap? = nil
+}
+
+extension EnvironmentValues {
+    var playfieldHitMap: PlayfieldHitMap? {
+        get { self[PlayfieldHitMapKey.self] }
+        set { self[PlayfieldHitMapKey.self] = newValue }
+    }
+}
+
+private struct PlayfieldHitTarget: ViewModifier {
+    let id: String
+    @Environment(\.playfieldHitMap) private var hitMap
+
+    func body(content: Content) -> some View {
+        content.background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { hitMap?.rects[id] = proxy.frame(in: .named("playfieldHUD")) }
+                    .onChange(of: proxy.frame(in: .named("playfieldHUD"))) { _, frame in
+                        hitMap?.rects[id] = frame
+                    }
+            }
+        }
+    }
+}
+
+extension View {
+    fileprivate func playfieldHitTarget(_ id: String) -> some View {
+        modifier(PlayfieldHitTarget(id: id))
     }
 }
 
@@ -402,8 +516,21 @@ final class PlayfieldView: SKView {
         presentIfReady()
     }
 
+    func attachOverlay(_ overlay: UIView) {
+        if overlay.superview !== self {
+            overlay.removeFromSuperview()
+            addSubview(overlay)
+        }
+        overlay.frame = bounds
+        bringSubviewToFront(overlay)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let overlay = subviews.last, overlay !== self {
+            overlay.frame = bounds
+            bringSubviewToFront(overlay)
+        }
         presentIfReady()
     }
 
@@ -418,6 +545,9 @@ final class PlayfieldView: SKView {
         }
         isPaused = false
         preferredFramesPerSecond = 120
+        if let overlay = subviews.last {
+            bringSubviewToFront(overlay)
+        }
     }
 }
 
