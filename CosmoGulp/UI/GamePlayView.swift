@@ -61,13 +61,15 @@ struct GamePlayView: View {
                 coinPill
             }
             .padding(.horizontal, 10)
+            .zIndex(2)
 
             ZibOrderCard(
                 mood: bridge.mood,
                 order: bridge.order,
-                maxWidth: size.width - 36,
-                maxHeight: size.height * (compact ? 0.34 : 0.32)
+                maxWidth: size.width - 48,
+                maxHeight: size.height * (compact ? 0.30 : 0.28)
             )
+            .padding(.top, 4)
             .accessibilityIdentifier("orderCard")
 
             Spacer(minLength: 0)
@@ -318,9 +320,9 @@ private struct ZibOrderCard: View {
             ForEach(order) { item in
                 HStack(spacing: 5) {
                     ArtImage(name: item.kind.orderIconName)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 20, height: 20)
                     Text("\(item.kind.displayName) \(item.total - item.remaining)/\(item.total)")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)

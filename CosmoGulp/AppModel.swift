@@ -25,6 +25,9 @@ final class AppModel: ObservableObject {
         SoundPlayer.shared.muted = loaded.muted
         if let forced = Self.screenshotScreen() {
             screen = forced
+            if case .play(let id) = forced {
+                Task { _ = await self.level(id: id) }
+            }
         }
     }
 

@@ -177,13 +177,13 @@ final class GameScene: SKScene {
 
         backdrop.texture = SKTexture(imageNamed: level.theme.tallBackgroundName)
         backdrop.color = SKColor(red: 0.55, green: 0.58, blue: 0.62, alpha: 1)
-        backdrop.colorBlendFactor = 0.28
+        backdrop.colorBlendFactor = 0.38
         backdrop.size = CGSize(width: mapWidth * 1.18, height: mapHeight * 1.08)
         backdrop.position = CGPoint(x: mapWidth / 2, y: mapHeight / 2)
         backdrop.zPosition = 0
         world.addChild(backdrop)
 
-        let calm = SKSpriteNode(color: SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.22), size: backdrop.size)
+        let calm = SKSpriteNode(color: SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.32), size: backdrop.size)
         calm.position = backdrop.position
         calm.zPosition = 1
         world.addChild(calm)

@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -101,7 +103,11 @@ jobs:
             local file="$3"
             xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
             xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen "$screen"
-            sleep 3
+            if [ "$screen" = "game" ] || [ "$screen" = "win" ]; then
+              sleep 8
+            else
+              sleep 4
+            fi
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
           }
 
