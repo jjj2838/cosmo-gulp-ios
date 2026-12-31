@@ -22,6 +22,7 @@ struct GamePlayView: View {
                         .ignoresSafeArea()
                 }
 
+                hudScrim(insets: insets)
                 hud(size: geo.size, insets: insets)
 
                 if bridge.showLesson, let title = bridge.lessonTitle {
@@ -50,6 +51,26 @@ struct GamePlayView: View {
         .ignoresSafeArea()
     }
 
+    private func hudScrim(insets: EdgeInsets) -> some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [.black.opacity(0.34), .black.opacity(0.12), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: insets.top + 168)
+            Spacer(minLength: 0)
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.22)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: max(insets.bottom, 10) + 92)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
     private func hud(size: CGSize, insets: EdgeInsets) -> some View {
         let compact = size.width < 390
         return VStack(spacing: compact ? 4 : 6) {
@@ -66,14 +87,18 @@ struct GamePlayView: View {
             .padding(.horizontal, 10)
             .zIndex(2)
 
-            ZibOrderCard(
-                mood: bridge.mood,
-                order: bridge.order,
-                maxWidth: size.width - 48,
-                maxHeight: size.height * (compact ? 0.30 : 0.28)
-            )
-            .padding(.top, 4)
-            .accessibilityIdentifier("orderCard")
+            HStack {
+                ZibOrderCard(
+                    mood: bridge.mood,
+                    order: bridge.order,
+                    maxWidth: compact ? 156 : 178,
+                    maxHeight: size.height * (compact ? 0.34 : 0.30)
+                )
+                .accessibilityIdentifier("orderCard")
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8)
+            .padding(.top, compact ? 6 : 8)
 
             Spacer(minLength: 0)
             bottomBar(compact: compact)
@@ -345,31 +370,55 @@ private struct ZibOrderCard: View {
     }
 
     private var orderContents: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: order.count > 2 ? 1 : 3) {
             ForEach(order) { item in
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     ArtImage(name: item.kind.orderIconName)
-                        .frame(width: 20, height: 20)
-                    Text("\(item.kind.displayName) \(item.total - item.remaining)/\(item.total)")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .frame(width: order.count > 2 ? 13 : 16, height: order.count > 2 ? 13 : 16)
+                    Text("\(shortLabel(item.kind)) \(item.total - item.remaining)/\(item.total)")
+                        .font(.system(size: order.count > 2 ? 9 : 11, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
                         .lineLimit(1)
                         .minimumScaleFactor(0.45)
                         .allowsTightening(true)
                 }
             }
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 ArtImage(name: "icon_order_sock")
-                    .frame(width: 16, height: 16)
+                    .frame(width: 12, height: 12)
                 Text("HATED!")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .font(.system(size: 9, weight: .black, design: .rounded))
                     .foregroundStyle(.red)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 3)
+        .padding(.vertical, 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
+    private func shortLabel(_ kind: ToyKind) -> String {
+        switch kind {
+        case .ballBlue: return "Blue"
+        case .ballPink: return "Pink"
+        case .ballPurple: return "Purple"
+        case .blockBlue: return "Blue"
+        case .blockGreen: return "Green"
+        case .blockPurple: return "Purple"
+        case .blockRed: return "Red"
+        case .blockYellow: return "Yellow"
+        case .blockTriangle: return "Triangle"
+        case .blockArch: return "Arch"
+        case .crayonGreen: return "Green"
+        case .crayonPink: return "Pink"
+        case .crayonPurple: return "Purple"
+        case .crayonRed: return "Red"
+        case .bed: return "Bed"
+        case .chest: return "Chest"
+        case .dollhouse: return "House"
+        case .rainbow: return "Rainbow"
+        default: return kind.displayName
+        }
     }
 }

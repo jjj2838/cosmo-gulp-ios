@@ -176,14 +176,14 @@ final class GameScene: SKScene {
         layoutScale()
 
         backdrop.texture = SKTexture(imageNamed: level.theme.tallBackgroundName)
-        backdrop.color = SKColor(red: 0.55, green: 0.58, blue: 0.62, alpha: 1)
-        backdrop.colorBlendFactor = 0.38
+        backdrop.color = SKColor(white: 0.58, alpha: 1)
+        backdrop.colorBlendFactor = 0.58
         backdrop.size = CGSize(width: mapWidth * 1.18, height: mapHeight * 1.08)
         backdrop.position = CGPoint(x: mapWidth / 2, y: mapHeight / 2)
         backdrop.zPosition = 0
         world.addChild(backdrop)
 
-        let calm = SKSpriteNode(color: SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.32), size: backdrop.size)
+        let calm = SKSpriteNode(color: SKColor(red: 0.05, green: 0.05, blue: 0.09, alpha: 0.40), size: backdrop.size)
         calm.position = backdrop.position
         calm.zPosition = 1
         world.addChild(calm)
@@ -613,11 +613,11 @@ private final class ToySprite: SKNode {
         super.init()
         name = placed.kind.rawValue
 
-        let side = CGFloat(placed.kind.radius) * 2.72 * unit
-        let shadow = SKShapeNode(ellipseOf: CGSize(width: side * 0.72, height: side * 0.28))
-        shadow.fillColor = SKColor(white: 0, alpha: 0.28)
+        let side = CGFloat(placed.kind.radius) * 2.95 * unit
+        let shadow = SKShapeNode(ellipseOf: CGSize(width: side * 0.78, height: side * 0.30))
+        shadow.fillColor = SKColor(white: 0, alpha: 0.40)
         shadow.strokeColor = .clear
-        shadow.position = CGPoint(x: 0, y: -side * 0.34)
+        shadow.position = CGPoint(x: 0, y: -side * 0.36)
         shadow.zPosition = 0
         addChild(shadow)
 
@@ -629,10 +629,10 @@ private final class ToySprite: SKNode {
         addChild(glow)
 
         let rim = SKSpriteNode(imageNamed: placed.kind.rawValue)
-        rim.size = CGSize(width: side * 1.08, height: side * 1.08)
+        rim.size = CGSize(width: side * 1.10, height: side * 1.10)
         rim.color = .white
-        rim.colorBlendFactor = 0.72
-        rim.alpha = 0.55
+        rim.colorBlendFactor = 0.78
+        rim.alpha = 0.62
         rim.zPosition = 2
         art.addChild(rim)
 
