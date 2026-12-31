@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -108,8 +110,16 @@ jobs:
             fi
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
             if [ "$screen" = "game" ]; then
-              local bytes
+              local bytes attempt
               bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
+              attempt=1
+              while [ "$bytes" -lt 1200000 ] && [ "$attempt" -lt 4 ]; do
+                echo "Gameplay screenshot $file is ${bytes} bytes; retrying capture."
+                sleep 4
+                xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
+                bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
+                attempt=$((attempt + 1))
+              done
               if [ "$bytes" -lt 1200000 ]; then
                 echo "::error::Gameplay screenshot $file is only ${bytes} bytes; the scene likely did not render."
                 xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|CosmoGulp presentScene|Fatal|crash|Terminat|SpriteKit" || true
