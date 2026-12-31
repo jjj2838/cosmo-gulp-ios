@@ -14,6 +14,24 @@ enum AlienMood: String {
         case .annoyed: return "alien_annoyed"
         }
     }
+
+    /// Width / height of the approved alien art.
+    var cardAspect: CGFloat {
+        switch self {
+        case .neutral: return 397.0 / 640.0
+        case .happy: return 402.0 / 640.0
+        case .annoyed: return 420.0 / 610.0
+        }
+    }
+
+    /// Normalized rect of the blank card Zib is holding, origin at the top-left.
+    var cardRect: CGRect {
+        switch self {
+        case .neutral: return CGRect(x: 0.18, y: 0.50, width: 0.64, height: 0.36)
+        case .happy: return CGRect(x: 0.19, y: 0.53, width: 0.62, height: 0.28)
+        case .annoyed: return CGRect(x: 0.16, y: 0.57, width: 0.62, height: 0.28)
+        }
+    }
 }
 
 enum LevelOutcome: Equatable {

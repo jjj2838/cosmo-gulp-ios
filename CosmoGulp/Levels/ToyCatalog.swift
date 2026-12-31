@@ -122,7 +122,8 @@ enum GameBalance {
     static let holeScale: Double = 100
     static let mapWidth: Double = 390
     static let baseMapHeight: Double = 860
-    static let holeSpeed: Double = 240
+    /// Gameplay and route validation share this cruise speed, in map points per second.
+    static let holeSpeed: Double = 168
     static let eatSeconds: Double = 0.32
     static let sockPenalty: Double = 5
     static let eatFit: Double = 0.98

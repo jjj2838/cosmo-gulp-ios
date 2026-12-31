@@ -1,5 +1,6 @@
 import SpriteKit
 import SwiftUI
+import UIKit
 
 struct GamePlayView: View {
     @ObservedObject var model: AppModel
@@ -9,16 +10,20 @@ struct GamePlayView: View {
 
     var body: some View {
         GeometryReader { geo in
+            let insets = resolvedInsets(geo.safeAreaInsets)
             ZStack {
                 if let scene {
                     SpriteView(scene: scene, preferredFramesPerSecond: 120, options: [.ignoresSiblingOrder])
+                        .frame(width: geo.size.width, height: geo.size.height)
                         .ignoresSafeArea()
                         .accessibilityIdentifier("gameCanvas")
                 } else {
-                    Color.black.ignoresSafeArea()
+                    Color(red: 0.42, green: 0.48, blue: 0.58)
+                        .ignoresSafeArea()
                 }
 
-                hud
+                hud(size: geo.size, insets: insets)
+
                 if bridge.showLesson, let title = bridge.lessonTitle {
                     lessonCard(title: title, body: bridge.lessonBody ?? "")
                 }
@@ -32,43 +37,54 @@ struct GamePlayView: View {
                     resultPanel(won: false, stars: 0, coins: 0)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .onAppear { start(size: geo.size) }
             .onChange(of: geo.size) { _, newSize in
                 start(size: newSize)
+                scene?.size = newSize
             }
         }
         .ignoresSafeArea()
     }
 
-    private var hud: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .top) {
-                timerPill
-                Spacer()
-                VStack(spacing: 4) {
-                    StarRow(filled: liveStars, size: 22)
-                    progressBar
+    private func hud(size: CGSize, insets: EdgeInsets) -> some View {
+        let compact = size.width < 390
+        return VStack(spacing: compact ? 4 : 6) {
+            HStack(alignment: .center, spacing: 6) {
+                timerPill(compact: compact)
+                Spacer(minLength: 4)
+                VStack(spacing: 3) {
+                    StarRow(filled: liveStars, size: compact ? 18 : 22)
+                    progressBar(width: compact ? 92 : 118)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 coinPill
             }
             .padding(.horizontal, 10)
-            .padding(.top, 54)
 
-            orderHeader
-            Spacer()
-            bottomBar
+            ZibOrderCard(
+                mood: bridge.mood,
+                order: bridge.order,
+                maxWidth: size.width - 36,
+                maxHeight: size.height * (compact ? 0.34 : 0.32)
+            )
+            .accessibilityIdentifier("orderCard")
+
+            Spacer(minLength: 0)
+            bottomBar(compact: compact)
         }
+        .padding(.top, insets.top + 6)
+        .padding(.bottom, max(insets.bottom, 10))
     }
 
-    private var timerPill: some View {
+    private func timerPill(compact: Bool) -> some View {
         ZStack(alignment: .leading) {
             ArtImage(name: "ui_timer_pill")
-                .frame(width: 128, height: 48)
+                .frame(width: compact ? 112 : 128, height: compact ? 42 : 48)
             Text(timeString(bridge.timeLeft))
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .font(.system(size: compact ? 16 : 18, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
-                .padding(.leading, 52)
+                .padding(.leading, compact ? 46 : 52)
         }
         .accessibilityIdentifier("timerPill")
     }
@@ -77,50 +93,17 @@ struct GamePlayView: View {
         CoinPill(coins: model.progress.coins)
     }
 
-    private var progressBar: some View {
+    private func progressBar(width: CGFloat) -> some View {
         let total = max(1, bridge.order.reduce(0) { $0 + $1.total })
         let left = bridge.order.reduce(0) { $0 + $1.remaining }
         let filled = CGFloat(total - left) / CGFloat(total)
         return ZStack(alignment: .leading) {
-            Capsule().fill(.white.opacity(0.35)).frame(width: 120, height: 12)
-            Capsule().fill(Color(red: 1, green: 0.35, blue: 0.7)).frame(width: 120 * filled, height: 12)
+            Capsule().fill(.white.opacity(0.35)).frame(width: width, height: 10)
+            Capsule().fill(Color(red: 1, green: 0.35, blue: 0.7)).frame(width: width * filled, height: 10)
         }
     }
 
-    private var orderHeader: some View {
-        HStack(alignment: .top, spacing: 6) {
-            ArtImage(name: bridge.mood.imageName)
-                .frame(width: 108, height: 150)
-            ZStack {
-                ArtImage(name: "order_card_blank")
-                    .frame(width: 220, height: 138)
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(bridge.order) { item in
-                        HStack(spacing: 6) {
-                            ArtImage(name: item.kind.orderIconName)
-                                .frame(width: 22, height: 22)
-                            Text("\(item.kind.displayName)  \(item.total - item.remaining)/\(item.total)")
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        ArtImage(name: "icon_order_sock")
-                            .frame(width: 20, height: 20)
-                        Text("HATED!")
-                            .font(.system(size: 11, weight: .black, design: .rounded))
-                            .foregroundStyle(.red)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .accessibilityIdentifier("orderCard")
-    }
-
-    private var bottomBar: some View {
+    private func bottomBar(compact: Bool) -> some View {
         HStack(alignment: .bottom) {
             Button {
                 SoundPlayer.shared.play(.tap)
@@ -128,7 +111,7 @@ struct GamePlayView: View {
                 bridge.paused = true
             } label: {
                 ArtImage(name: "ui_button_pause")
-                    .frame(width: 68, height: 68)
+                    .frame(width: compact ? 60 : 68, height: compact ? 60 : 68)
             }
             .accessibilityIdentifier("pauseButton")
 
@@ -138,7 +121,7 @@ struct GamePlayView: View {
                 scene?.useOrderUp()
             } label: {
                 ArtImage(name: "ui_button_order_up")
-                    .frame(width: 168, height: 78)
+                    .frame(width: compact ? 148 : 168, height: compact ? 68 : 78)
                     .opacity(bridge.orderUpAvailable ? 1 : 0.45)
             }
             .disabled(!bridge.orderUpAvailable || bridge.outcome != .playing)
@@ -149,21 +132,22 @@ struct GamePlayView: View {
             Button {
                 scene?.useMagnet()
             } label: {
-                ZStack(alignment: .bottom) {
+                ZStack(alignment: .bottomTrailing) {
                     ArtImage(name: "ui_button_magnet_blank")
-                        .frame(width: 78, height: 78)
-                    Text("Magnet x\(bridge.magnetsLeft)")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .frame(width: compact ? 68 : 78, height: compact ? 68 : 78)
+                    Text("x\(bridge.magnetsLeft)")
+                        .font(.system(size: 13, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.4), radius: 1, y: 1)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.purple.opacity(0.92), in: Capsule())
+                        .offset(x: 4, y: 2)
                 }
             }
             .disabled(bridge.magnetsLeft <= 0 || bridge.outcome != .playing)
             .accessibilityIdentifier("magnetButton")
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 16)
     }
 
     private func lessonCard(title: String, body: String) -> some View {
@@ -173,18 +157,18 @@ struct GamePlayView: View {
             Text(body)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .multilineTextAlignment(.center)
-            Button("Got it") {
+            KitButton(title: "Got it") {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     bridge.showLesson = false
                 }
             }
-            .font(.system(size: 16, weight: .heavy, design: .rounded))
+            .frame(width: 180, height: 64)
         }
         .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
         .padding(22)
         .background {
             ArtImage(name: "ui_panel_level_complete")
-                .frame(width: 300, height: 200)
+                .frame(width: 300, height: 220)
         }
         .transition(.scale.combined(with: .opacity))
     }
@@ -195,23 +179,26 @@ struct GamePlayView: View {
             VStack(spacing: 12) {
                 Text("Paused")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
-                Button("Resume") {
+                    .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
+                KitButton(title: "Resume") {
                     bridge.paused = false
                     scene?.setPaused(false)
                 }
-                Button(model.progress.muted ? "Sound Off" : "Sound On") {
+                .frame(height: 58)
+                KitButton(title: model.progress.muted ? "Sound Off" : "Sound On") {
                     model.toggleMute()
                 }
-                Button("Level Map") {
+                .frame(height: 58)
+                KitButton(title: "Level Map") {
                     model.openMap()
                 }
+                .frame(height: 58)
             }
-            .font(.system(size: 18, weight: .heavy, design: .rounded))
-            .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
-            .padding(28)
+            .frame(width: 210)
+            .padding(22)
             .background {
                 ArtImage(name: "ui_panel_level_complete")
-                    .frame(width: 300, height: 220)
+                    .frame(width: 310, height: 280)
             }
         }
     }
@@ -219,27 +206,27 @@ struct GamePlayView: View {
     private func resultPanel(won: Bool, stars: Int, coins: Int) -> some View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
-            VStack(spacing: 10) {
-                ArtImage(name: won ? "ui_panel_level_complete_decorated" : "ui_panel_level_complete")
-                    .frame(width: 300, height: 200)
-                    .overlay(alignment: .bottom) {
-                        VStack(spacing: 8) {
-                            if won {
-                                StarRow(filled: stars, size: 26)
-                                Text("+\(coins) coins")
-                                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            } else {
-                                Text("Time's up!")
-                                    .font(.system(size: 24, weight: .heavy, design: .rounded))
-                                Text("Zib still needs those toys.")
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            }
+            VStack(spacing: 14) {
+                ZStack {
+                    ArtImage(name: "ui_panel_level_complete")
+                        .frame(width: 300, height: 210)
+                    VStack(spacing: 8) {
+                        Text(won ? "Level Complete!" : "Time's up!")
+                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        if won {
+                            StarRow(filled: stars, size: 34)
+                            Text("+\(coins) coins")
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        } else {
+                            Text("Zib still needs those toys.")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
                         }
-                        .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
-                        .padding(.bottom, 18)
                     }
+                    .foregroundStyle(Color(red: 0.32, green: 0.2, blue: 0.1))
+                    .padding(.horizontal, 24)
+                }
                 HStack(spacing: 12) {
-                    Button(won ? "Next" : "Retry") {
+                    KitButton(title: won ? "Next" : "Retry") {
                         if won {
                             model.finishWin(level: levelId, stars: stars, coins: coins)
                             model.startLevel(min(LevelGenerator.levelCount, levelId + 1))
@@ -247,28 +234,19 @@ struct GamePlayView: View {
                             model.startLevel(levelId)
                         }
                     }
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(Color(red: 0.35, green: 0.55, blue: 0.95), in: Capsule())
-
-                    Button("Map") {
+                    .frame(width: 148, height: 68)
+                    KitButton(title: "Map") {
                         if won {
                             model.finishWin(level: levelId, stars: stars, coins: coins)
                         }
                         model.openMap()
                     }
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(Color.purple, in: Capsule())
+                    .frame(width: 148, height: 68)
                 }
             }
         }
         .onAppear {
-            if won {
+            if won, !model.isScreenshotRun {
                 model.finishWin(level: levelId, stars: stars, coins: coins)
             }
         }
@@ -287,7 +265,7 @@ struct GamePlayView: View {
     }
 
     private func start(size: CGSize) {
-        guard scene == nil, size.width > 1 else { return }
+        guard scene == nil, size.width > 1, size.height > 1 else { return }
         Task {
             let level = await model.level(id: levelId)
             await MainActor.run {
@@ -295,7 +273,69 @@ struct GamePlayView: View {
                 let made = GameScene(level: level, size: size, bridge: bridge)
                 bridge.scene = made
                 scene = made
+                if model.screenshotScreen == "win" {
+                    bridge.showLesson = false
+                    bridge.mood = .happy
+                    bridge.outcome = .won(stars: 2, coins: 124)
+                }
             }
         }
+    }
+
+    private func resolvedInsets(_ proposed: EdgeInsets) -> EdgeInsets {
+        if proposed.top > 1 || proposed.bottom > 1 { return proposed }
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+        let ui = window?.safeAreaInsets ?? .zero
+        return EdgeInsets(top: ui.top, leading: ui.left, bottom: ui.bottom, trailing: ui.right)
+    }
+}
+
+private struct ZibOrderCard: View {
+    let mood: AlienMood
+    let order: [OrderProgress]
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
+
+    var body: some View {
+        let aspect = mood.cardAspect
+        let height = min(maxHeight, maxWidth / aspect)
+        let width = height * aspect
+        ZStack(alignment: .topLeading) {
+            ArtImage(name: mood.imageName)
+                .frame(width: width, height: height)
+            orderContents
+                .frame(width: width * mood.cardRect.width, height: height * mood.cardRect.height)
+                .offset(x: width * mood.cardRect.minX, y: height * mood.cardRect.minY)
+        }
+        .frame(width: width, height: height)
+    }
+
+    private var orderContents: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(order) { item in
+                HStack(spacing: 5) {
+                    ArtImage(name: item.kind.orderIconName)
+                        .frame(width: 18, height: 18)
+                    Text("\(item.kind.displayName) \(item.total - item.remaining)/\(item.total)")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.12))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            HStack(spacing: 5) {
+                ArtImage(name: "icon_order_sock")
+                    .frame(width: 16, height: 16)
+                Text("HATED!")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 }

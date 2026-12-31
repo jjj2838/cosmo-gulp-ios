@@ -44,6 +44,28 @@ struct PrimaryArtButton: View {
     }
 }
 
+struct KitButton: View {
+    let title: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                ArtImage(name: "ui_button_primary_blank")
+                Text(title)
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .padding(.leading, 36)
+                    .padding(.trailing, 10)
+            }
+        }
+        .buttonStyle(SpringPressStyle())
+    }
+}
+
 struct SpringPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

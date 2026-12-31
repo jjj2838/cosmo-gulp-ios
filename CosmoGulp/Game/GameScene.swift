@@ -8,10 +8,15 @@ final class GameScene: SKScene {
     private let world = SKNode()
     private let hole = SKNode()
     private let cameraNode = SKCameraNode()
+    private let backdrop = SKSpriteNode()
 
     private var toys: [ToySprite] = []
+    private var unit: CGFloat = 1
+    private var mapWidth: CGFloat = 390
+    private var mapHeight: CGFloat = 860
     private var holeRadius: CGFloat = 40
     private var holeTarget = CGPoint.zero
+    private var holeVelocity = CGVector.zero
     private var lastTouch: CGPoint?
     private var dragging = false
 
@@ -23,7 +28,11 @@ final class GameScene: SKScene {
     private var lastUpdate: TimeInterval = 0
     private var moodResetAt: TimeInterval = 0
     private var eatenCount = 0
-    private var hudTick = 0
+    private var hudClock: TimeInterval = 0
+    private var shakeTime: CGFloat = 0
+    private var shakeAmp: CGFloat = 0
+    private var cameraFocus = CGPoint.zero
+    private var built = false
 
     private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
     private let mediumHaptic = UIImpactFeedbackGenerator(style: .medium)
@@ -33,7 +42,8 @@ final class GameScene: SKScene {
         self.bridge = bridge
         super.init(size: size)
         scaleMode = .resizeFill
-        backgroundColor = SKColor(red: 0.18, green: 0.12, blue: 0.28, alpha: 1)
+        backgroundColor = SKColor(red: 0.42, green: 0.48, blue: 0.58, alpha: 1)
+        anchorPoint = .zero
     }
 
     required init?(coder: NSCoder) { nil }
@@ -41,66 +51,42 @@ final class GameScene: SKScene {
     override func didMove(to view: SKView) {
         view.preferredFramesPerSecond = 120
         view.isMultipleTouchEnabled = false
-        removeAllChildren()
-        world.removeAllChildren()
-        addChild(world)
-        camera = cameraNode
-        addChild(cameraNode)
-
-        let bg = SKSpriteNode(imageNamed: level.theme.tallBackgroundName)
-        bg.size = CGSize(width: level.mapWidth, height: level.mapHeight)
-        bg.position = CGPoint(x: level.mapWidth / 2, y: level.mapHeight / 2)
-        bg.zPosition = 0
-        world.addChild(bg)
-
-        holeRadius = CGFloat(level.startHoleRadius)
-        buildHole()
-        hole.position = CGPoint(x: level.mapWidth / 2, y: level.mapHeight * 0.28)
-        holeTarget = hole.position
-        hole.zPosition = 40
-        world.addChild(hole)
-
-        toys = level.toys.map { placed in
-            let node = ToySprite(placed: placed)
-            node.position = CGPoint(x: placed.x, y: placed.y)
-            node.zPosition = 20
-            world.addChild(node)
-            return node
+        view.ignoresSiblingOrder = true
+        view.shouldCullNonVisibleNodes = true
+        if size.width < 2 || size.height < 2 {
+            size = view.bounds.size
         }
-
-        remaining = [:]
-        for item in level.order { remaining[item.kind] = item.count }
-        timeLeft = level.timer
-        combo = 0
-        finished = false
-        eatenCount = 0
-        lastUpdate = 0
-        lightHaptic.prepare()
-        updateCamera(animated: false)
-        publishHUD()
+        rebuildWorld()
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
-        updateCamera(animated: false)
+        guard size.width > 2, size.height > 2 else { return }
+        let resized = abs(size.width - oldSize.width) > 1 || abs(size.height - oldSize.height) > 1
+        if !built || (resized && eatenCount == 0 && !finished) {
+            rebuildWorld()
+        } else {
+            updateCamera(dt: 1, snap: true)
+        }
     }
 
-    // MARK: - Touch steering (relative drag, immediate on touch-down)
+    // MARK: - Touch steering (relative drag; the hole never jumps under the finger)
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !finished, bridge?.paused != true, let touch = touches.first else { return }
+        guard !finished, bridge?.paused != true, let touch = touches.first, let view else { return }
         dragging = true
-        lastTouch = touch.location(in: self)
-        // Touch-down is responsive: the hole starts easing toward the finger immediately.
-        let worldPoint = touch.location(in: world)
-        holeTarget = clamp(worldPoint)
+        lastTouch = touch.location(in: view)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard dragging, !finished, bridge?.paused != true, let touch = touches.first, let last = lastTouch else { return }
-        let now = touch.location(in: self)
+        guard dragging, !finished, bridge?.paused != true, let touch = touches.first, let last = lastTouch, let view else { return }
+        let now = touch.location(in: view)
         let dx = now.x - last.x
-        let dy = now.y - last.y
-        holeTarget = clamp(CGPoint(x: holeTarget.x + dx, y: holeTarget.y + dy))
+        let dy = last.y - now.y
+        let zoom = max(cameraNode.xScale, 0.01)
+        holeTarget = clamp(CGPoint(
+            x: holeTarget.x + dx * zoom,
+            y: holeTarget.y + dy * zoom
+        ))
         lastTouch = now
     }
 
@@ -118,9 +104,10 @@ final class GameScene: SKScene {
 
     override func update(_ currentTime: TimeInterval) {
         if lastUpdate == 0 { lastUpdate = currentTime }
-        let dt = min(1.0 / 30.0, currentTime - lastUpdate)
+        let raw = currentTime - lastUpdate
         lastUpdate = currentTime
-        guard !finished, bridge?.paused != true else { return }
+        let dt = min(1.0 / 20.0, max(1.0 / 240.0, raw))
+        guard built, !finished, bridge?.paused != true else { return }
 
         timeLeft = max(0, timeLeft - dt)
         if timeLeft <= 0 {
@@ -130,7 +117,7 @@ final class GameScene: SKScene {
 
         steerHole(dt: dt)
         updateToys(dt: dt, now: currentTime)
-        updateCamera(animated: true)
+        updateCamera(dt: dt, snap: false)
         if currentTime >= moodResetAt {
             Task { @MainActor in
                 if self.bridge?.mood == .annoyed || self.bridge?.mood == .happy {
@@ -138,8 +125,11 @@ final class GameScene: SKScene {
                 }
             }
         }
-        hudTick += 1
-        if hudTick % 4 == 0 { publishHUD() }
+        hudClock += dt
+        if hudClock >= 0.1 {
+            hudClock = 0
+            publishHUD()
+        }
     }
 
     func setPaused(_ paused: Bool) {
@@ -164,14 +154,85 @@ final class GameScene: SKScene {
             self.bridge?.orderUpAvailable = false
         }
         for toy in toys where !toy.consumed && (remaining[toy.placed.kind] ?? 0) > 0 {
-            toy.run(.sequence([
-                .scale(to: 1.18, duration: 0.12),
-                .scale(to: 1.0, duration: 0.12)
-            ]))
+            toy.pulse()
         }
         SoundPlayer.shared.play(.combo)
         lightHaptic.impactOccurred()
         publishHUD()
+    }
+
+    // MARK: - World
+
+    private func rebuildWorld() {
+        let previousHole = (built && eatenCount > 0) ? hole.position : nil
+        let previousTarget = (built && eatenCount > 0) ? holeTarget : nil
+        removeAllChildren()
+        world.removeAllChildren()
+        hole.removeAllChildren()
+        addChild(world)
+        camera = cameraNode
+        addChild(cameraNode)
+
+        layoutScale()
+
+        backdrop.texture = SKTexture(imageNamed: level.theme.tallBackgroundName)
+        backdrop.color = SKColor(red: 0.55, green: 0.58, blue: 0.62, alpha: 1)
+        backdrop.colorBlendFactor = 0.28
+        backdrop.size = CGSize(width: mapWidth * 1.18, height: mapHeight * 1.08)
+        backdrop.position = CGPoint(x: mapWidth / 2, y: mapHeight / 2)
+        backdrop.zPosition = 0
+        world.addChild(backdrop)
+
+        let calm = SKSpriteNode(color: SKColor(red: 0.08, green: 0.07, blue: 0.12, alpha: 0.22), size: backdrop.size)
+        calm.position = backdrop.position
+        calm.zPosition = 1
+        world.addChild(calm)
+
+        holeRadius = CGFloat(level.startHoleRadius) * unit
+        buildHole()
+        let start = CGPoint(x: mapWidth / 2, y: mapHeight * 0.28)
+        hole.position = previousHole.map(clamp) ?? start
+        holeTarget = previousTarget.map(clamp) ?? hole.position
+        holeVelocity = .zero
+        hole.zPosition = 40
+        world.addChild(hole)
+
+        let ordered = Set(level.order.map(\.kind))
+        toys = level.toys.map { placed in
+            let node = ToySprite(placed: placed, unit: unit, ordered: ordered.contains(placed.kind))
+            node.position = CGPoint(x: CGFloat(placed.x) * unit, y: CGFloat(placed.y) * unit)
+            node.zPosition = 20
+            world.addChild(node)
+            return node
+        }
+
+        if !built {
+            remaining = [:]
+            for item in level.order { remaining[item.kind] = item.count }
+            timeLeft = level.timer
+            combo = 0
+            finished = false
+            eatenCount = 0
+            lastUpdate = 0
+            lightHaptic.prepare()
+        }
+        built = true
+        refreshOrderedGlow()
+        updateCamera(dt: 1, snap: true)
+        publishHUD()
+    }
+
+    private func layoutScale() {
+        let viewW = max(size.width, 1)
+        let viewH = max(size.height, 1)
+        // Cover the display width with a little extra so zoom and camera clamp never show bars.
+        var scale = (viewW * 1.16) / CGFloat(level.mapWidth)
+        if CGFloat(level.mapHeight) * scale < viewH * 1.08 {
+            scale = (viewH * 1.08) / CGFloat(level.mapHeight)
+        }
+        unit = scale
+        mapWidth = CGFloat(level.mapWidth) * unit
+        mapHeight = CGFloat(level.mapHeight) * unit
     }
 
     // MARK: - Hole
@@ -220,31 +281,64 @@ final class GameScene: SKScene {
         let dx = holeTarget.x - hole.position.x
         let dy = holeTarget.y - hole.position.y
         let dist = hypot(dx, dy)
-        if dist > 0.4 {
-            let maxStep = CGFloat(GameBalance.holeSpeed) * CGFloat(dt) * 1.35
-            let step = min(dist, max(maxStep, dist * 0.22))
-            hole.position = CGPoint(
-                x: hole.position.x + dx / dist * step,
-                y: hole.position.y + dy / dist * step
-            )
+        let maxSpeed = CGFloat(GameBalance.holeSpeed) * unit
+        let desired: CGVector
+        if dist > 0.6 {
+            let eased = min(maxSpeed, dist * 5.2)
+            desired = CGVector(dx: dx / dist * eased, dy: dy / dist * eased)
+        } else {
+            desired = .zero
         }
-        hole.position = clamp(hole.position)
+
+        let accel = maxSpeed * 7.5
+        var vx = desired.dx - holeVelocity.dx
+        var vy = desired.dy - holeVelocity.dy
+        let delta = hypot(vx, vy)
+        let maxDelta = accel * CGFloat(dt)
+        if delta > maxDelta, delta > 0 {
+            vx = vx / delta * maxDelta
+            vy = vy / delta * maxDelta
+            holeVelocity.dx += vx
+            holeVelocity.dy += vy
+        } else {
+            holeVelocity = desired
+        }
+
+        let speed = hypot(holeVelocity.dx, holeVelocity.dy)
+        if speed > maxSpeed, speed > 0 {
+            holeVelocity.dx = holeVelocity.dx / speed * maxSpeed
+            holeVelocity.dy = holeVelocity.dy / speed * maxSpeed
+        }
+
+        hole.position = CGPoint(
+            x: hole.position.x + holeVelocity.dx * CGFloat(dt),
+            y: hole.position.y + holeVelocity.dy * CGFloat(dt)
+        )
+        let clamped = clamp(hole.position)
+        if clamped != hole.position {
+            holeVelocity = .zero
+            hole.position = clamped
+            holeTarget = clamped
+        }
     }
 
     // MARK: - Toys
 
     private func updateToys(dt: TimeInterval, now: TimeInterval) {
         let magnetOn = now < magnetUntil
+        let step = CGFloat(dt)
         for toy in toys where !toy.consumed && !toy.swallowing {
             let dx = hole.position.x - toy.position.x
             let dy = hole.position.y - toy.position.y
             let dist = hypot(dx, dy)
-            let fits = toy.placed.kind.radius <= Double(holeRadius) * GameBalance.eatFit
+            let toyRadius = CGFloat(toy.placed.kind.radius) * unit
+            let fits = toy.placed.kind.radius <= Double(holeRadius / unit) * GameBalance.eatFit
 
             if fits {
                 let pullRange = holeRadius * (magnetOn ? 3.4 : 1.85)
-                if dist < pullRange {
-                    let pull = magnetOn ? 0.22 : 0.12
+                if dist < pullRange, dist > 0.1 {
+                    let rate: CGFloat = magnetOn ? 7.5 : 4.2
+                    let pull = 1 - exp(-rate * step)
                     toy.position.x += dx * pull
                     toy.position.y += dy * pull
                     toy.zRotation = dx * 0.01
@@ -256,10 +350,9 @@ final class GameScene: SKScene {
                 if dist < holeRadius * 0.62 {
                     swallow(toy)
                 }
-            } else if dist < holeRadius + CGFloat(toy.placed.kind.radius) * 0.55 {
+            } else if dist < holeRadius + toyRadius * 0.55 {
                 toy.wobbleTime += dt
                 toy.zRotation = CGFloat(sin(toy.wobbleTime * 14)) * 0.12
-                toy.position.x += CGFloat(sin(toy.wobbleTime * 18)) * 0.4
             } else {
                 toy.zRotation *= 0.8
             }
@@ -269,14 +362,16 @@ final class GameScene: SKScene {
     private func swallow(_ toy: ToySprite) {
         toy.swallowing = true
         toy.zPosition = 35
+        toy.removeAction(forKey: "orderedBounce")
         let target = hole.position
+        let start = toy.position
         let spiral = SKAction.customAction(withDuration: 0.34) { node, elapsed in
             let t = elapsed / 0.34
             let angle = t * .pi * 3
             let radius = (1 - t) * 18
             node.position = CGPoint(
-                x: target.x + cos(angle) * radius,
-                y: target.y + sin(angle) * radius
+                x: start.x + (target.x - start.x) * t + cos(angle) * radius * (1 - t),
+                y: start.y + (target.y - start.y) * t + sin(angle) * radius * (1 - t)
             )
             node.zRotation = angle * 0.4
             node.setScale(max(0.05, 1 - t))
@@ -297,8 +392,11 @@ final class GameScene: SKScene {
     private func finishEat(_ toy: ToySprite) {
         let kind = toy.placed.kind
         eatenCount += 1
-        holeRadius = CGFloat(GameBalance.grownRadius(current: Double(holeRadius), toy: kind, growth: level.growth))
+        let grown = GameBalance.grownRadius(current: Double(holeRadius / unit), toy: kind, growth: level.growth)
+        holeRadius = CGFloat(grown) * unit
         resizeHole()
+        hole.position = clamp(hole.position)
+        holeTarget = clamp(holeTarget)
 
         if kind.isHated {
             timeLeft = max(0, timeLeft - GameBalance.sockPenalty)
@@ -331,25 +429,30 @@ final class GameScene: SKScene {
             if kind.radius >= 40 { shake(intensity: 6) }
         }
 
+        refreshOrderedGlow()
         if remaining.values.allSatisfy({ $0 <= 0 }) {
             win()
         }
         publishHUD()
     }
 
+    private func refreshOrderedGlow() {
+        for toy in toys where !toy.consumed {
+            toy.setOrdered((remaining[toy.placed.kind] ?? 0) > 0)
+        }
+    }
+
     // MARK: - Feedback
 
     private func spawnSparkles(at point: CGPoint) {
-        for i in 0..<8 {
-            let spark = SKShapeNode(circleOfRadius: CGFloat.random(in: 2.2...4.2))
-            spark.fillColor = i.isMultiple(of: 2)
+        for i in 0..<6 {
+            let spark = SKSpriteNode(color: i.isMultiple(of: 2)
                 ? SKColor(red: 1, green: 0.55, blue: 0.95, alpha: 1)
-                : SKColor(red: 1, green: 0.9, blue: 0.4, alpha: 1)
-            spark.strokeColor = .clear
+                : SKColor(red: 1, green: 0.9, blue: 0.4, alpha: 1), size: CGSize(width: 6, height: 6))
             spark.position = point
             spark.zPosition = 50
             world.addChild(spark)
-            let angle = CGFloat(i) / 8 * .pi * 2
+            let angle = CGFloat(i) / 6 * .pi * 2
             let dest = CGPoint(x: point.x + cos(angle) * 36, y: point.y + sin(angle) * 36)
             spark.run(.sequence([
                 .group([.move(to: dest, duration: 0.28), .fadeOut(withDuration: 0.28)]),
@@ -396,54 +499,64 @@ final class GameScene: SKScene {
     }
 
     private func shake(intensity: CGFloat) {
-        let shake = SKAction.sequence([
-            .moveBy(x: intensity, y: -intensity * 0.4, duration: 0.03),
-            .moveBy(x: -intensity * 1.6, y: intensity * 0.6, duration: 0.04),
-            .moveBy(x: intensity * 0.8, y: -intensity * 0.2, duration: 0.03),
-            .moveBy(x: -intensity * 0.2, y: 0, duration: 0.03)
-        ])
-        cameraNode.run(shake)
+        shakeAmp = intensity
+        shakeTime = 0.16
     }
 
     // MARK: - Camera / end
 
-    private func updateCamera(animated: Bool) {
+    private func updateCamera(dt: TimeInterval, snap: Bool) {
         let viewW = size.width
         let viewH = size.height
         guard viewW > 1, viewH > 1 else { return }
-        let grown = max(0, Double(holeRadius) - level.startHoleRadius)
-        let zoom = 1.0 + min(0.22, grown / 180)
+
+        let grown = max(0, Double(holeRadius / max(unit, 0.01)) - level.startHoleRadius)
+        var zoom = 1.0 + min(0.16, grown / 220)
+        // Never zoom out far enough to reveal anything beside the padded backdrop.
+        let maxZoom = min(mapWidth / viewW, mapHeight / viewH) * 0.98
+        zoom = min(zoom, max(1, maxZoom))
         cameraNode.setScale(zoom)
 
         let halfW = viewW * zoom / 2
         let halfH = viewH * zoom / 2
         var x = hole.position.x
         var y = hole.position.y
-        if level.mapWidth > halfW * 2 {
-            x = min(max(x, halfW), level.mapWidth - halfW)
+        if mapWidth > halfW * 2 {
+            x = min(max(x, halfW), mapWidth - halfW)
         } else {
-            x = level.mapWidth / 2
+            x = mapWidth / 2
         }
-        if level.mapHeight > halfH * 2 {
-            y = min(max(y, halfH), level.mapHeight - halfH)
+        if mapHeight > halfH * 2 {
+            y = min(max(y, halfH), mapHeight - halfH)
         } else {
-            y = level.mapHeight / 2
+            y = mapHeight / 2
         }
-        let target = CGPoint(x: x, y: y)
-        if animated {
-            cameraNode.position = CGPoint(
-                x: cameraNode.position.x + (target.x - cameraNode.position.x) * 0.18,
-                y: cameraNode.position.y + (target.y - cameraNode.position.y) * 0.18
+
+        if snap {
+            cameraFocus = CGPoint(x: x, y: y)
+        } else {
+            let follow = CGFloat(1 - exp(-7.5 * dt))
+            cameraFocus = CGPoint(
+                x: cameraFocus.x + (x - cameraFocus.x) * follow,
+                y: cameraFocus.y + (y - cameraFocus.y) * follow
             )
-        } else {
-            cameraNode.position = target
         }
+
+        var shown = cameraFocus
+        if shakeTime > 0 {
+            shakeTime -= CGFloat(dt)
+            let falloff = max(0, shakeTime / 0.16)
+            let wobble = sin(shakeTime * 70) * shakeAmp * falloff
+            shown.x += wobble
+            shown.y += wobble * 0.35
+        }
+        cameraNode.position = shown
     }
 
     private func clamp(_ point: CGPoint) -> CGPoint {
         CGPoint(
-            x: min(max(point.x, holeRadius * 0.4), level.mapWidth - holeRadius * 0.4),
-            y: min(max(point.y, holeRadius * 0.4), level.mapHeight - holeRadius * 0.4)
+            x: min(max(point.x, holeRadius * 0.4), mapWidth - holeRadius * 0.4),
+            y: min(max(point.y, holeRadius * 0.4), mapHeight - holeRadius * 0.4)
         )
     }
 
@@ -485,19 +598,80 @@ final class GameScene: SKScene {
     }
 }
 
-private final class ToySprite: SKSpriteNode {
+private final class ToySprite: SKNode {
     let placed: PlacedToy
     var consumed = false
     var swallowing = false
     var wobbleTime: TimeInterval = 0
 
-    init(placed: PlacedToy) {
+    private let art = SKNode()
+    private let glow = SKShapeNode(circleOfRadius: 10)
+    private var ordered = false
+
+    init(placed: PlacedToy, unit: CGFloat, ordered: Bool) {
         self.placed = placed
-        let texture = SKTexture(imageNamed: placed.kind.rawValue)
-        let side = CGFloat(placed.kind.radius) * 2.35
-        super.init(texture: texture, color: .clear, size: CGSize(width: side, height: side))
+        super.init()
         name = placed.kind.rawValue
+
+        let side = CGFloat(placed.kind.radius) * 2.72 * unit
+        let shadow = SKShapeNode(ellipseOf: CGSize(width: side * 0.72, height: side * 0.28))
+        shadow.fillColor = SKColor(white: 0, alpha: 0.28)
+        shadow.strokeColor = .clear
+        shadow.position = CGPoint(x: 0, y: -side * 0.34)
+        shadow.zPosition = 0
+        addChild(shadow)
+
+        glow.fillColor = SKColor(red: 1, green: 0.92, blue: 0.45, alpha: 0.0)
+        glow.strokeColor = SKColor(red: 1, green: 0.95, blue: 0.55, alpha: 0.0)
+        glow.lineWidth = 2
+        glow.glowWidth = 4
+        glow.zPosition = 1
+        addChild(glow)
+
+        let rim = SKSpriteNode(imageNamed: placed.kind.rawValue)
+        rim.size = CGSize(width: side * 1.08, height: side * 1.08)
+        rim.color = .white
+        rim.colorBlendFactor = 0.72
+        rim.alpha = 0.55
+        rim.zPosition = 2
+        art.addChild(rim)
+
+        let sprite = SKSpriteNode(imageNamed: placed.kind.rawValue)
+        sprite.size = CGSize(width: side, height: side)
+        sprite.zPosition = 3
+        art.addChild(sprite)
+
+        art.zPosition = 2
+        addChild(art)
+        glow.path = CGPath(ellipseIn: CGRect(x: -side * 0.52, y: -side * 0.52, width: side * 1.04, height: side * 1.04), transform: nil)
+        setOrdered(ordered)
     }
 
     required init?(coder: NSCoder) { nil }
+
+    func setOrdered(_ on: Bool) {
+        ordered = on
+        glow.fillColor = SKColor(red: 1, green: 0.9, blue: 0.35, alpha: on ? 0.16 : 0)
+        glow.strokeColor = SKColor(red: 1, green: 0.95, blue: 0.6, alpha: on ? 0.7 : 0)
+        if on {
+            if art.action(forKey: "orderedBounce") == nil {
+                let bounce = SKAction.sequence([
+                    .moveBy(x: 0, y: 3.5, duration: 0.42),
+                    .moveBy(x: 0, y: -3.5, duration: 0.42)
+                ])
+                bounce.timingMode = .easeInEaseOut
+                art.run(.repeatForever(bounce), withKey: "orderedBounce")
+            }
+        } else {
+            art.removeAction(forKey: "orderedBounce")
+            art.position = .zero
+        }
+    }
+
+    func pulse() {
+        art.run(.sequence([
+            .scale(to: 1.16, duration: 0.12),
+            .scale(to: 1.0, duration: 0.12)
+        ]))
+    }
 }

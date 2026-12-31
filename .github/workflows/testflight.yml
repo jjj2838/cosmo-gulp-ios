@@ -36,51 +36,94 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Boot simulator and capture screens
+      - name: Boot simulators and capture screens
         run: |
           set -euo pipefail
-          UDID="$(xcrun simctl list devices available | python3 -c '
-          import sys,re
-          text=sys.stdin.read().splitlines()
-          pick=None
-          for line in text:
-              m=re.search(r"iPhone.*\(([A-F0-9-]{36})\)", line)
-              if m and "unavailable" not in line.lower():
-                  pick=m.group(1)
-                  if "iPhone 16" in line or "iPhone 17" in line:
+          python3 - <<'PY'
+          import json, subprocess, re, sys
+
+          wanted = [
+              ("iphone-se", ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone SE"]),
+              ("iphone-15", ["iPhone 15"]),
+              ("iphone-16-pro-max", ["iPhone 16 Pro Max", "iPhone 17 Pro Max"]),
+          ]
+
+          def run(args):
+              return subprocess.check_output(args, text=True)
+
+          devices = json.loads(run(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          runtimes = json.loads(run(["xcrun", "simctl", "list", "runtimes", "available", "-j"]))
+          ios = [r for r in runtimes.get("runtimes", []) if r.get("isAvailable") and "iOS" in r.get("name", "")]
+          if not ios:
+              raise SystemExit("No iOS simulator runtime")
+          runtime = sorted(ios, key=lambda r: r.get("version", ""))[-1]["identifier"]
+
+          available = []
+          for group in devices.get("devices", {}).values():
+              available.extend(group)
+
+          chosen = []
+          for slug, names in wanted:
+              match = None
+              for name in names:
+                  for device in available:
+                      if device.get("name") == name and device.get("isAvailable", True):
+                          match = device
+                          break
+                  if match:
                       break
-          if not pick:
-              raise SystemExit("No available iPhone simulator")
-          print(pick)
-          ')"
-          echo "Using simulator $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
+              if match is None:
+                  created = run(["xcrun", "simctl", "create", names[0], names[0], runtime]).strip()
+                  match = {"name": names[0], "udid": created}
+                  print(f"Created {names[0]} {created}", file=sys.stderr)
+              chosen.append((slug, match["name"], match["udid"]))
+              print(f"{slug}\t{match['name']}\t{match['udid']}")
+
+          with open("/tmp/cosmo-sims.txt", "w") as fh:
+              for slug, name, udid in chosen:
+                  fh.write(f"{slug}|{name}|{udid}\n")
+          PY
 
           xcodebuild build \
             -project CosmoGulp.xcodeproj \
             -scheme CosmoGulp \
             -configuration Debug \
-            -destination "id=$UDID" \
+            -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO
 
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/CosmoGulp.app"
-          xcrun simctl install "$UDID" "$APP"
           mkdir -p "$RUNNER_TEMP/screenshots"
 
           capture() {
-            local screen="$1"
-            local file="$2"
-            xcrun simctl terminate "$UDID" com.jjj2838.cosmogulp || true
-            xcrun simctl launch "$UDID" com.jjj2838.cosmogulp -screenshotScreen "$screen"
+            local udid="$1"
+            local screen="$2"
+            local file="$3"
+            xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
+            xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen "$screen"
             sleep 3
-            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screenshots/$file"
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
           }
 
-          capture title title.png
-          capture map level-map.png
-          capture game gameplay.png
+          FIRST_UDID=""
+          while IFS='|' read -r slug name udid; do
+            echo "Capturing on $name ($udid)"
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$APP"
+            if [ -z "$FIRST_UDID" ]; then FIRST_UDID="$udid"; fi
+            if [ "$slug" = "iphone-15" ]; then
+              capture "$udid" title "${slug}-title.png"
+              capture "$udid" map "${slug}-level-map.png"
+            fi
+            capture "$udid" game "${slug}-gameplay.png"
+            capture "$udid" win "${slug}-level-complete.png"
+            xcrun simctl shutdown "$udid" || true
+          done < /tmp/cosmo-sims.txt
+
+          # Leave one simulator booted for the unit-test step.
+          xcrun simctl boot "$FIRST_UDID" || true
+          xcrun simctl bootstatus "$FIRST_UDID" -b
           ls -la "$RUNNER_TEMP/screenshots"
 
       - name: Run unit tests
@@ -110,6 +153,7 @@ jobs:
           if-no-files-found: ignore
 
   testflight:
+    needs: screenshots
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -273,6 +317,10 @@ jobs:
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID" \
             2>&1 | tee "$RUNNER_TEMP/upload.log"
+          if ! grep -q "UPLOAD SUCCEEDED" "$RUNNER_TEMP/upload.log"; then
+            echo "::error::TestFlight upload did not succeed"
+            exit 1
+          fi
 
       - name: Upload build logs
         if: always()

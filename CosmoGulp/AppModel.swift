@@ -81,8 +81,18 @@ final class AppModel: ObservableObject {
         }
         switch args[index + 1] {
         case "map": return .map
-        case "game": return .play(1)
+        case "game", "win": return .play(1)
         default: return .title
         }
     }
+
+    var screenshotScreen: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-screenshotScreen"), args.indices.contains(index + 1) else {
+            return nil
+        }
+        return args[index + 1]
+    }
+
+    var isScreenshotRun: Bool { screenshotScreen != nil }
 }
