@@ -9,7 +9,7 @@ on:
         type: string
         default: ""
   push:
-    branches: [main]
+    branches: [main, "cursor/**"]
 
 jobs:
   screenshots:
@@ -58,12 +58,20 @@ jobs:
           ios = [r for r in runtimes.get("runtimes", []) if r.get("isAvailable") and "iOS" in r.get("name", "")]
           if not ios:
               raise SystemExit("No iOS simulator runtime")
-          runtime = sorted(ios, key=lambda r: r.get("version", ""))[-1]["identifier"]
+          ios_sorted = sorted(ios, key=lambda r: r.get("version", ""))
+          latest = ios_sorted[-1]["identifier"]
+          # iPhone 15 is missing from the iOS 26 preinstalled set on this runner.
+          # A device created on that runtime boots SwiftUI but never draws SpriteKit.
+          ios18 = [r for r in ios_sorted if str(r.get("version", "")).startswith("18")]
+          iphone15_runtime = (ios18[-1] if ios18 else ios_sorted[-1])["identifier"]
 
           available = []
           for runtime_name, group in devices.get("devices", {}).items():
               print(f"runtime {runtime_name}: " + ", ".join(d.get("name", "?") for d in group), file=sys.stderr)
-              available.extend(group)
+              for device in group:
+                  device = dict(device)
+                  device["runtime"] = runtime_name
+                  available.append(device)
 
           chosen = []
           for slug, names in wanted:
@@ -76,9 +84,24 @@ jobs:
                   if match:
                       break
               if match is None:
-                  created = run(["xcrun", "simctl", "create", names[0], names[0], runtime]).strip()
-                  match = {"name": names[0], "udid": created}
-                  print(f"Created {names[0]} {created}", file=sys.stderr)
+                  if slug == "iphone-15":
+                      candidates = [r["identifier"] for r in reversed(ios18)] or [latest]
+                      candidates += [r["identifier"] for r in reversed(ios_sorted) if r["identifier"] not in candidates]
+                  else:
+                      candidates = [latest]
+                  created = None
+                  runtime = None
+                  for candidate in candidates:
+                      try:
+                          created = run(["xcrun", "simctl", "create", names[0], names[0], candidate]).strip()
+                          runtime = candidate
+                          break
+                      except subprocess.CalledProcessError as exc:
+                          print(f"Could not create {names[0]} on {candidate}: {exc}", file=sys.stderr)
+                  if not created:
+                      raise SystemExit(f"Could not create {names[0]}")
+                  match = {"name": names[0], "udid": created, "runtime": runtime}
+                  print(f"Created {names[0]} {created} on {runtime}", file=sys.stderr)
               chosen.append((slug, match["name"], match["udid"]))
               print(f"{slug}\t{match['name']}\t{match['udid']}")
 
@@ -98,6 +121,73 @@ jobs:
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/CosmoGulp.app"
           mkdir -p "$RUNNER_TEMP/screenshots"
 
+          playfield_rendered() {
+            python3 - "$1" <<'PY'
+          import struct, sys, zlib
+
+          def chunks(data):
+              offset = 8
+              while offset + 8 <= len(data):
+                  length = struct.unpack(">I", data[offset:offset+4])[0]
+                  kind = data[offset+4:offset+8]
+                  body = data[offset+8:offset+8+length]
+                  yield kind, body
+                  offset += 12 + length
+
+          path = sys.argv[1]
+          data = open(path, "rb").read()
+          width = height = None
+          raw = b""
+          color = None
+          for kind, body in chunks(data):
+              if kind == b"IHDR":
+                  width, height, bit, color = struct.unpack(">IIBB", body[:10])
+              elif kind == b"IDAT":
+                  raw += body
+          if not width or color not in (2, 6) or bit != 8:
+              raise SystemExit(f"unsupported png {path}")
+          bpp = 3 if color == 2 else 4
+          decoded = zlib.decompress(raw)
+          stride = width * bpp
+          rows = []
+          src = 0
+          prev = bytearray(stride)
+          for _ in range(height):
+              filt = decoded[src]
+              row = bytearray(decoded[src+1:src+1+stride])
+              src += 1 + stride
+              for i in range(stride):
+                  left = row[i-bpp] if i >= bpp else 0
+                  up = prev[i]
+                  up_left = prev[i-bpp] if i >= bpp else 0
+                  if filt == 1:
+                      row[i] = (row[i] + left) & 255
+                  elif filt == 2:
+                      row[i] = (row[i] + up) & 255
+                  elif filt == 3:
+                      row[i] = (row[i] + ((left + up) // 2)) & 255
+                  elif filt == 4:
+                      p = left + up - up_left
+                      pa, pb, pc = abs(p-left), abs(p-up), abs(p-up_left)
+                      pr = left if pa <= pb and pa <= pc else (up if pb <= pc else up_left)
+                      row[i] = (row[i] + pr) & 255
+                  elif filt != 0:
+                      raise SystemExit(f"bad png filter {filt}")
+              rows.append(row)
+              prev = row
+          colors = set()
+          y0, y1 = int(height * 0.48), int(height * 0.78)
+          x0, x1 = int(width * 0.18), int(width * 0.82)
+          for y in range(y0, y1, 10):
+              row = rows[y]
+              for x in range(x0, x1, 10):
+                  i = x * bpp
+                  colors.add((row[i], row[i+1], row[i+2]))
+          print(f"{path}: playfield colors={len(colors)}")
+          raise SystemExit(0 if len(colors) > 40 else 1)
+          PY
+          }
+
           capture() {
             local udid="$1"
             local screen="$2"
@@ -110,20 +200,24 @@ jobs:
               sleep 4
             fi
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
-            if [ "$screen" = "game" ]; then
-              local bytes attempt
-              bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
-              attempt=1
-              while [ "$bytes" -lt 1200000 ] && [ "$attempt" -lt 4 ]; do
-                echo "Gameplay screenshot $file is ${bytes} bytes; retrying capture."
+            if [ "$screen" = "game" ] || [ "$screen" = "win" ]; then
+              local attempt=1
+              while ! playfield_rendered "$RUNNER_TEMP/screenshots/$file" && [ "$attempt" -lt 5 ]; do
+                echo "Playfield screenshot $file did not render; retrying capture."
                 sleep 4
                 xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
-                bytes="$(wc -c < "$RUNNER_TEMP/screenshots/$file" | tr -d ' ')"
                 attempt=$((attempt + 1))
               done
-              if [ "$bytes" -lt 1200000 ]; then
-                echo "::error::Gameplay screenshot $file is only ${bytes} bytes; the scene likely did not render."
-                xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|CosmoGulp presentScene|CosmoGulp main thread|Fatal|crash|Terminat|SpriteKit" || true
+              if ! playfield_rendered "$RUNNER_TEMP/screenshots/$file"; then
+                echo "Playfield screenshot $file is still blank; relaunching once."
+                xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
+                xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen "$screen"
+                sleep 12
+                xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/screenshots/$file"
+              fi
+              if ! playfield_rendered "$RUNNER_TEMP/screenshots/$file"; then
+                echo "::error::Playfield screenshot $file did not render the toy room."
+                xcrun simctl spawn "$udid" log show --last 4m --predicate 'process == "CosmoGulp"' --style compact | tail -n 120 || true
                 exit 1
               fi
             fi
@@ -135,6 +229,10 @@ jobs:
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl install "$udid" "$APP"
+            # First SpriteKit launch on a cold simulator can stall; warm the playfield.
+            xcrun simctl launch "$udid" com.jjj2838.cosmogulp -screenshotScreen game || true
+            sleep 6
+            xcrun simctl terminate "$udid" com.jjj2838.cosmogulp || true
             if [ -z "$FIRST_UDID" ]; then FIRST_UDID="$udid"; fi
             if [ "$slug" = "iphone-15" ]; then
               capture "$udid" title "${slug}-title.png"

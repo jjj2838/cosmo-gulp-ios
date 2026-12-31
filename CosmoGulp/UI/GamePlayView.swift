@@ -39,13 +39,16 @@ struct GamePlayView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .onAppear { start(size: geo.size) }
+            .onAppear { start(size: resolvedSize(geo.size)) }
             .task(id: "\(levelId)-\(Int(geo.size.width))x\(Int(geo.size.height))") {
-                start(size: geo.size)
+                start(size: resolvedSize(geo.size))
             }
             .onChange(of: geo.size) { _, newSize in
-                start(size: newSize)
-                scene?.size = newSize
+                let size = resolvedSize(newSize)
+                start(size: size)
+                if size.width > 1, size.height > 1 {
+                    scene?.size = size
+                }
             }
         }
         .ignoresSafeArea()
@@ -295,11 +298,13 @@ struct GamePlayView: View {
     }
 
     private func start(size: CGSize) {
+        let size = resolvedSize(size)
         guard scene == nil, size.width > 1, size.height > 1 else { return }
         // Build the scene immediately so the playfield is on screen even if a
         // background level task is delayed on a freshly booted simulator.
         let level = LevelGenerator.level(id: levelId)
         bridge.bind(level: level, coins: model.progress.coins, magnets: 3)
+        NSLog("CosmoGulp start level %d size=%.0fx%.0f", levelId, size.width, size.height)
         let made = GameScene(level: level, size: size, bridge: bridge)
         bridge.scene = made
         scene = made
@@ -316,28 +321,60 @@ struct GamePlayView: View {
 private struct SpriteKitContainer: UIViewRepresentable {
     let scene: SKScene
 
-    func makeUIView(context: Context) -> SKView {
-        let view = SKView()
-        view.preferredFramesPerSecond = 120
+    func makeUIView(context: Context) -> PlayfieldView {
+        let view = PlayfieldView()
+        view.preferredFramesPerSecond = 60
         view.ignoresSiblingOrder = true
         view.shouldCullNonVisibleNodes = true
         view.isMultipleTouchEnabled = false
-        view.presentScene(scene)
+        view.isOpaque = true
+        view.pendingScene = scene
         return view
     }
 
-    func updateUIView(_ view: SKView, context: Context) {
-        if view.scene !== scene {
-            view.presentScene(scene)
+    func updateUIView(_ view: PlayfieldView, context: Context) {
+        view.pendingScene = scene
+        view.presentIfReady()
+    }
+}
+
+/// Presents the scene only after the view is on screen with a real size.
+/// Calling `presentScene` from `makeUIView` can stall a freshly created simulator
+/// before SwiftUI commits the gameplay frame.
+final class PlayfieldView: SKView {
+    var pendingScene: SKScene?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        presentIfReady()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        presentIfReady()
+    }
+
+    func presentIfReady() {
+        guard window != nil, bounds.width > 1, bounds.height > 1, let pendingScene else { return }
+        if scene !== pendingScene {
+            NSLog("CosmoGulp presentScene %.0fx%.0f", bounds.width, bounds.height)
+            presentScene(pendingScene)
         }
-        let bounds = view.bounds.size
-        if bounds.width > 1, bounds.height > 1, scene.size != bounds {
-            scene.size = bounds
+        if pendingScene.size != bounds.size {
+            pendingScene.size = bounds.size
         }
+        isPaused = false
     }
 }
 
 extension GamePlayView {
+    private func resolvedSize(_ proposed: CGSize) -> CGSize {
+        if proposed.width > 1, proposed.height > 1 { return proposed }
+        let screen = UIScreen.main.bounds.size
+        if screen.width > 1, screen.height > 1 { return screen }
+        return proposed
+    }
+
     private func resolvedInsets(_ proposed: EdgeInsets) -> EdgeInsets {
         if proposed.top > 1 || proposed.bottom > 1 { return proposed }
         let window = UIApplication.shared.connectedScenes
