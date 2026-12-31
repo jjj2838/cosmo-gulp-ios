@@ -270,11 +270,7 @@ struct GamePlayView: View {
     }
 
     private func start(size: CGSize) {
-        guard scene == nil, size.width > 1, size.height > 1 else {
-            NSLog("CosmoGulp start skipped size=\(size.width)x\(size.height) scene=\(scene == nil ? "nil" : "set")")
-            return
-        }
-        NSLog("CosmoGulp start level \(levelId) size=\(size.width)x\(size.height)")
+        guard scene == nil, size.width > 1, size.height > 1 else { return }
         // Build the scene immediately so the playfield is on screen even if a
         // background level task is delayed on a freshly booted simulator.
         let level = LevelGenerator.level(id: levelId)
@@ -288,9 +284,6 @@ struct GamePlayView: View {
             bridge.outcome = .won(stars: 2, coins: 124)
         }
         Task { _ = await model.level(id: levelId) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            NSLog("CosmoGulp main thread alive scene=\(self.scene == nil ? "nil" : "set")")
-        }
     }
 
 }
@@ -305,7 +298,6 @@ private struct SpriteKitContainer: UIViewRepresentable {
         view.shouldCullNonVisibleNodes = true
         view.isMultipleTouchEnabled = false
         view.presentScene(scene)
-        NSLog("CosmoGulp presentScene bounds=\(view.bounds.size.width)x\(view.bounds.size.height)")
         return view
     }
 

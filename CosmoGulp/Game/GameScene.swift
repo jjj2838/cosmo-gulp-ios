@@ -56,9 +56,7 @@ final class GameScene: SKScene {
         if size.width < 2 || size.height < 2 {
             size = view.bounds.size
         }
-        NSLog("CosmoGulp didMove size=\(size.width)x\(size.height) view=\(view.bounds.size.width)x\(view.bounds.size.height)")
         rebuildWorld()
-        NSLog("CosmoGulp didMove finished toys=\(toys.count)")
     }
 
     override func didChangeSize(_ oldSize: CGSize) {

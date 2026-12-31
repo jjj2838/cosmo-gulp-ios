@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -44,7 +46,7 @@ jobs:
 
           wanted = [
               ("iphone-se", ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone SE"]),
-              ("iphone-15", ["iPhone 15", "iPhone 15 Pro", "iPhone 16"]),
+              ("iphone-15", ["iPhone 15"]),
               ("iphone-16-pro-max", ["iPhone 16 Pro Max", "iPhone 17 Pro Max"]),
           ]
 
