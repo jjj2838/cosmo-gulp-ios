@@ -288,6 +288,9 @@ struct GamePlayView: View {
             bridge.outcome = .won(stars: 2, coins: 124)
         }
         Task { _ = await model.level(id: levelId) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            NSLog("CosmoGulp main thread alive scene=\(self.scene == nil ? "nil" : "set")")
+        }
     }
 
 }

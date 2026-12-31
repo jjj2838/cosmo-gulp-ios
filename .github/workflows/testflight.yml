@@ -8,6 +8,8 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [main]
 
 jobs:
   screenshots:
@@ -44,7 +46,7 @@ jobs:
 
           wanted = [
               ("iphone-se", ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone SE"]),
-              ("iphone-15", ["iPhone 15"]),
+              ("iphone-15", ["iPhone 15", "iPhone 15 Pro", "iPhone 16"]),
               ("iphone-16-pro-max", ["iPhone 16 Pro Max", "iPhone 17 Pro Max"]),
           ]
 
@@ -59,7 +61,8 @@ jobs:
           runtime = sorted(ios, key=lambda r: r.get("version", ""))[-1]["identifier"]
 
           available = []
-          for group in devices.get("devices", {}).values():
+          for runtime_name, group in devices.get("devices", {}).items():
+              print(f"runtime {runtime_name}: " + ", ".join(d.get("name", "?") for d in group), file=sys.stderr)
               available.extend(group)
 
           chosen = []
@@ -120,7 +123,7 @@ jobs:
               done
               if [ "$bytes" -lt 1200000 ]; then
                 echo "::error::Gameplay screenshot $file is only ${bytes} bytes; the scene likely did not render."
-                xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|CosmoGulp presentScene|Fatal|crash|Terminat|SpriteKit" || true
+                xcrun simctl spawn "$udid" log show --last 3m --predicate 'process == "CosmoGulp"' --style compact | grep -E "CosmoGulp start|CosmoGulp didMove|CosmoGulp presentScene|CosmoGulp main thread|Fatal|crash|Terminat|SpriteKit" || true
                 exit 1
               fi
             fi
