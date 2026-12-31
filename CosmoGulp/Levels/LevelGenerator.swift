@@ -29,7 +29,7 @@ enum LevelGenerator {
         var growth: Double
         var socks: Int
         var filler: Int
-        var order: [OrderItem]
+        var waves: [[OrderItem]]
         var baseTimer: Double
     }
 
@@ -38,194 +38,258 @@ enum LevelGenerator {
         switch id {
         case 1:
             return Spec(id: 1, theme: theme, boss: nil,
-                        lessonTitle: "Steer the hole",
-                        lessonBody: "Drag to steer. The hole stays above your thumb. Eat the 3 ducks!",
-                        mapScale: 1.00, startHole: 0.46, growth: 0.54, socks: 0, filler: 8,
-                        order: [OrderItem(kind: .duck, count: 3)], baseTimer: 75)
+                        lessonTitle: "Steer and grow",
+                        lessonBody: "Drag to steer. Eat small toys first so the ducks fit.",
+                        mapScale: 1.83, startHole: 0.156, growth: 0.30, socks: 0, filler: 52,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 2)]
+                        ], baseTimer: 80)
         case 2:
             return Spec(id: 2, theme: theme, boss: nil,
-                        lessonTitle: "Zib's order",
-                        lessonBody: "Fill every line on the card before time runs out.",
-                        mapScale: 1.02, startHole: 0.45, growth: 0.53, socks: 0, filler: 10,
-                        order: [OrderItem(kind: .duck, count: 3), OrderItem(kind: .car, count: 2)],
-                        baseTimer: 80)
+                        lessonTitle: "Next order",
+                        lessonBody: "Finish this card. Zib smiles and brings the next order.",
+                        mapScale: 1.60, startHole: 0.162, growth: 0.42, socks: 0, filler: 48,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 2)],
+                            [OrderItem(kind: .teddy, count: 1)]
+                        ], baseTimer: 86)
         case 3:
             return Spec(id: 3, theme: theme, boss: nil,
                         lessonTitle: "Hated socks",
                         lessonBody: "Skip socks. Eating one costs 5 seconds and breaks the combo.",
-                        mapScale: 1.03, startHole: 0.45, growth: 0.52, socks: 2, filler: 10,
-                        order: [OrderItem(kind: .duck, count: 4)], baseTimer: 78)
+                        mapScale: 1.70, startHole: 0.156, growth: 0.34, socks: 3, filler: 58,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 2)],
+                            [OrderItem(kind: .teddy, count: 1)]
+                        ], baseTimer: 84)
         case 4:
             return Spec(id: 4, theme: theme, boss: nil,
                         lessonTitle: "Combo time",
                         lessonBody: "Eat ordered toys back-to-back. Combos add seconds.",
-                        mapScale: 1.04, startHole: 0.44, growth: 0.52, socks: 2, filler: 12,
-                        order: [OrderItem(kind: .duck, count: 5), OrderItem(kind: .car, count: 2)],
-                        baseTimer: 82)
+                        mapScale: 1.72, startHole: 0.156, growth: 0.34, socks: 3, filler: 60,
+                        waves: [
+                            [OrderItem(kind: .ballBlue, count: 3), OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 1)]
+                        ], baseTimer: 88)
         case 5:
             return Spec(id: 5, theme: theme, boss: nil,
                         lessonTitle: "Grow bigger",
-                        lessonBody: "Small toys grow the hole so bigger orders fit.",
-                        mapScale: 1.05, startHole: 0.40, growth: 0.51, socks: 2, filler: 14,
-                        order: [OrderItem(kind: .teddy, count: 2), OrderItem(kind: .duck, count: 3)],
-                        baseTimer: 88)
+                        lessonBody: "Most orders start too big. Munch filler until the hole grows.",
+                        mapScale: 1.66, startHole: 0.156, growth: 0.39, socks: 3, filler: 54,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 2)],
+                            [OrderItem(kind: .teddy, count: 2)]
+                        ], baseTimer: 90)
         case 6:
             return Spec(id: 6, theme: theme, boss: nil,
-                        lessonTitle: "Bigger toys",
-                        lessonBody: "Teddies and robots wobble until the hole is large enough.",
-                        mapScale: 1.06, startHole: 0.40, growth: 0.50, socks: 2, filler: 15,
-                        order: [OrderItem(kind: .teddy, count: 2), OrderItem(kind: .robot, count: 1), OrderItem(kind: .car, count: 2)],
-                        baseTimer: 92)
+                        lessonTitle: "Size tiers",
+                        lessonBody: "The hole grows small, then medium, then large. The camera pulls back.",
+                        mapScale: 1.68, startHole: 0.156, growth: 0.38, socks: 3, filler: 56,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)],
+                            [OrderItem(kind: .robot, count: 1)]
+                        ], baseTimer: 92)
         case 7:
             return Spec(id: 7, theme: theme, boss: nil,
-                        lessonTitle: "Longer room",
-                        lessonBody: "The floor is taller than the screen. Steer to explore.",
-                        mapScale: 1.12, startHole: 0.41, growth: 0.50, socks: 3, filler: 16,
-                        order: [OrderItem(kind: .duck, count: 4), OrderItem(kind: .car, count: 3), OrderItem(kind: .teddy, count: 1)],
-                        baseTimer: 96)
+                        lessonTitle: "Explore the room",
+                        lessonBody: "Toys are spread out. Travel the room and keep munching.",
+                        mapScale: 1.74, startHole: 0.156, growth: 0.38, socks: 4, filler: 58,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 1)]
+                        ], baseTimer: 94)
         case 8:
             return Spec(id: 8, theme: theme, boss: nil,
-                        lessonTitle: "Mixed cleanup",
-                        lessonBody: "Read the card, then gulp only what Zib asked for.",
-                        mapScale: 1.10, startHole: 0.41, growth: 0.50, socks: 3, filler: 16,
-                        order: [OrderItem(kind: .ballBlue, count: 3), OrderItem(kind: .blockRed, count: 3), OrderItem(kind: .duck, count: 2)],
-                        baseTimer: 94)
+                        lessonTitle: "Clean the room",
+                        lessonBody: "Stars use time left and how much of the room you cleaned.",
+                        mapScale: 1.72, startHole: 0.156, growth: 0.37, socks: 4, filler: 60,
+                        waves: [
+                            [OrderItem(kind: .ballBlue, count: 3), OrderItem(kind: .blockRed, count: 3)],
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 2)]
+                        ], baseTimer: 94)
         case 9:
             return Spec(id: 9, theme: theme, boss: nil,
                         lessonTitle: "Keep the combo",
                         lessonBody: "A sock or a snack break resets the combo streak.",
-                        mapScale: 1.11, startHole: 0.40, growth: 0.49, socks: 3, filler: 17,
-                        order: [OrderItem(kind: .car, count: 4), OrderItem(kind: .duck, count: 3)],
-                        baseTimer: 96)
+                        mapScale: 1.74, startHole: 0.156, growth: 0.37, socks: 4, filler: 60,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)]
+                        ], baseTimer: 96)
         case 10:
             return Spec(id: 10, theme: theme, boss: .cosmicCleanup,
                         lessonTitle: "Boss: Cosmic Cleanup",
-                        lessonBody: "Clear a bigger mixed order. Grow as you go.",
-                        mapScale: 1.18, startHole: 0.40, growth: 0.49, socks: 4, filler: 20,
-                        order: [OrderItem(kind: .duck, count: 4), OrderItem(kind: .car, count: 3), OrderItem(kind: .teddy, count: 2), OrderItem(kind: .blockBlue, count: 3)],
-                        baseTimer: 110)
+                        lessonBody: "Four orders. Grow through each card, then finish the big toys.",
+                        mapScale: 1.88, startHole: 0.156, growth: 0.42, socks: 5, filler: 80,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)],
+                            [OrderItem(kind: .robot, count: 1), OrderItem(kind: .blockBlue, count: 3)]
+                        ], baseTimer: 108)
         case 11:
             return Spec(id: 11, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.12, startHole: 0.40, growth: 0.49, socks: 3, filler: 17,
-                        order: [OrderItem(kind: .robot, count: 2), OrderItem(kind: .duck, count: 3), OrderItem(kind: .crayonPink, count: 3)],
-                        baseTimer: 98)
+                        mapScale: 1.76, startHole: 0.156, growth: 0.36, socks: 4, filler: 62,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3), OrderItem(kind: .crayonPink, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .robot, count: 1)]
+                        ], baseTimer: 98)
         case 12:
             return Spec(id: 12, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.13, startHole: 0.40, growth: 0.49, socks: 3, filler: 18,
-                        order: [OrderItem(kind: .teddy, count: 2), OrderItem(kind: .car, count: 3), OrderItem(kind: .ballPink, count: 3)],
-                        baseTimer: 100)
+                        mapScale: 1.78, startHole: 0.156, growth: 0.36, socks: 4, filler: 62,
+                        waves: [
+                            [OrderItem(kind: .ballPink, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)]
+                        ], baseTimer: 100)
         case 13:
             return Spec(id: 13, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.13, startHole: 0.395, growth: 0.485, socks: 3, filler: 18,
-                        order: [OrderItem(kind: .rainbow, count: 1), OrderItem(kind: .duck, count: 4), OrderItem(kind: .blockYellow, count: 3)],
-                        baseTimer: 102)
+                        mapScale: 1.78, startHole: 0.156, growth: 0.35, socks: 4, filler: 64,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .blockYellow, count: 3)],
+                            [OrderItem(kind: .rainbow, count: 1)]
+                        ], baseTimer: 102)
         case 14:
             return Spec(id: 14, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.14, startHole: 0.395, growth: 0.485, socks: 3, filler: 18,
-                        order: [OrderItem(kind: .car, count: 4), OrderItem(kind: .teddy, count: 2), OrderItem(kind: .robot, count: 1)],
-                        baseTimer: 104)
+                        mapScale: 1.80, startHole: 0.156, growth: 0.35, socks: 4, filler: 64,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2), OrderItem(kind: .robot, count: 1)]
+                        ], baseTimer: 104)
         case 15:
             return Spec(id: 15, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.14, startHole: 0.39, growth: 0.48, socks: 4, filler: 19,
-                        order: [OrderItem(kind: .duck, count: 4), OrderItem(kind: .blockArch, count: 1), OrderItem(kind: .car, count: 3)],
-                        baseTimer: 106)
+                        mapScale: 1.80, startHole: 0.156, growth: 0.35, socks: 5, filler: 66,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .blockArch, count: 1)]
+                        ], baseTimer: 104)
         case 16:
             return Spec(id: 16, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.15, startHole: 0.39, growth: 0.48, socks: 4, filler: 19,
-                        order: [OrderItem(kind: .teddy, count: 3), OrderItem(kind: .ballPurple, count: 3), OrderItem(kind: .crayonRed, count: 3)],
-                        baseTimer: 106)
+                        mapScale: 1.82, startHole: 0.156, growth: 0.34, socks: 5, filler: 66,
+                        waves: [
+                            [OrderItem(kind: .crayonRed, count: 3), OrderItem(kind: .ballPurple, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)]
+                        ], baseTimer: 106)
         case 17:
             return Spec(id: 17, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.15, startHole: 0.39, growth: 0.48, socks: 4, filler: 19,
-                        order: [OrderItem(kind: .robot, count: 2), OrderItem(kind: .car, count: 3), OrderItem(kind: .duck, count: 3)],
-                        baseTimer: 108)
+                        mapScale: 1.82, startHole: 0.156, growth: 0.34, socks: 5, filler: 68,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 3)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .robot, count: 2)]
+                        ], baseTimer: 106)
         case 18:
             return Spec(id: 18, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.16, startHole: 0.388, growth: 0.478, socks: 4, filler: 20,
-                        order: [OrderItem(kind: .rainbow, count: 2), OrderItem(kind: .teddy, count: 2), OrderItem(kind: .blockGreen, count: 3)],
-                        baseTimer: 110)
+                        mapScale: 1.84, startHole: 0.156, growth: 0.34, socks: 5, filler: 68,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .teddy, count: 2)],
+                            [OrderItem(kind: .rainbow, count: 1), OrderItem(kind: .blockGreen, count: 2)]
+                        ], baseTimer: 108)
         case 19:
             return Spec(id: 19, theme: theme, boss: nil, lessonTitle: nil, lessonBody: nil,
-                        mapScale: 1.16, startHole: 0.386, growth: 0.476, socks: 4, filler: 20,
-                        order: [OrderItem(kind: .car, count: 4), OrderItem(kind: .duck, count: 4), OrderItem(kind: .robot, count: 2)],
-                        baseTimer: 112)
+                        mapScale: 1.84, startHole: 0.156, growth: 0.33, socks: 5, filler: 70,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .robot, count: 2)]
+                        ], baseTimer: 110)
         default:
             return Spec(id: 20, theme: theme, boss: .giantToy,
                         lessonTitle: "Boss: Giant Toy",
-                        lessonBody: "Grow until the giant toy fits, then finish the order.",
-                        mapScale: 1.20, startHole: 0.385, growth: 0.475, socks: 4, filler: 22,
-                        order: [OrderItem(kind: .chest, count: 1), OrderItem(kind: .teddy, count: 2), OrderItem(kind: .car, count: 3), OrderItem(kind: .duck, count: 3)],
-                        baseTimer: 120)
+                        lessonBody: "Grow to the last size tier, then swallow the toy chest.",
+                        mapScale: 1.86, startHole: 0.156, growth: 0.38, socks: 5, filler: 70,
+                        waves: [
+                            [OrderItem(kind: .duck, count: 4)],
+                            [OrderItem(kind: .car, count: 3)],
+                            [OrderItem(kind: .teddy, count: 2)],
+                            [OrderItem(kind: .chest, count: 1)]
+                        ], baseTimer: 118)
         }
     }
 
     private static func generatedSpec(_ id: Int, rng: inout Mulberry32) -> Spec {
         let t = Double(id - 21) / Double(levelCount - 21)
-        // Continue from the late intro instead of restarting easier than level 20.
-        let mapScale = lerp(1.18, 1.48, t)
-        let startHole = lerp(0.388, 0.33, t)
-        let growth = lerp(0.478, 0.40, t)
-        var socks = Int((lerp(4.0, 9.0, t)).rounded())
-        var filler = Int((lerp(20.0, 34.0, t)).rounded())
-        var orderSize = Int((lerp(9.0, 16.0, t)).rounded())
+        let mapScale = lerp(1.90, 2.40, t)
+        let startHole = lerp(0.158, 0.156, t)
+        let growth = lerp(0.30, 0.315, t)
+        var socks = Int((lerp(5.0, 10.0, t)).rounded())
+        var filler = Int((lerp(70.0, 96.0, t)).rounded())
         let boss = bossKind(for: id)
         if boss != nil {
             socks += 2
-            filler += 6
-            orderSize += 2
+            filler += 8
         }
 
-        let pool: [ToyKind]
-        if t < 0.28 {
-            pool = ToyKind.orderPoolEarly + ToyKind.mediumToys
-        } else if t < 0.62 {
-            pool = ToyKind.orderPoolMid
-        } else {
-            pool = ToyKind.orderPoolLate
+        let waveCount = boss == nil ? 3 : 4
+        var waves: [[OrderItem]] = []
+        waves.append(earlyWave(t: t, rng: &rng))
+        if waveCount >= 3 {
+            waves.append(midWave(t: t, rng: &rng))
+        }
+        waves.append(lateWave(t: t, boss: boss, rng: &rng))
+        if waveCount == 4 {
+            waves.append(bossWave(boss: boss, rng: &rng))
         }
 
-        var kinds: [ToyKind] = []
-        let typeCount = boss == nil ? min(4, 2 + Int(t * 3)) : min(5, 3 + Int(t * 3))
-        var bag = pool
-        rng.shuffle(&bag)
-        for kind in bag where kinds.count < typeCount {
-            if !kinds.contains(kind) { kinds.append(kind) }
-        }
-        if boss == .giantToy {
-            let giant = rng.pick(ToyKind.largeToys)
-            if !kinds.contains(giant) { kinds.append(giant) }
-        }
-        if kinds.isEmpty { kinds = [.duck, .car] }
-
-        var remaining = max(orderSize, kinds.count)
-        var order: [OrderItem] = kinds.map { OrderItem(kind: $0, count: 1) }
-        remaining -= kinds.count
-        while remaining > 0 {
-            let idx = rng.nextInt(0..<order.count)
-            let cap = order[idx].kind.radius >= 50 ? 2 : 5
-            if order[idx].count < cap {
-                order[idx].count += 1
-                remaining -= 1
-            } else if order.allSatisfy({ $0.count >= ($0.kind.radius >= 50 ? 2 : 5) }) {
-                break
-            }
-        }
-
-        let timer = lerp(108, 150, t) + (boss == nil ? 0 : 12)
+        let timer = lerp(118, 150, t) + (boss == nil ? 0 : 10)
         return Spec(
             id: id,
             theme: RoomTheme.theme(forLevel: id),
             boss: boss,
             lessonTitle: boss?.title,
-            lessonBody: boss == .cosmicCleanup ? "A huge mixed cleanup. Keep the combo alive." : (boss == .giantToy ? "Grow large enough to swallow the giant toy." : nil),
-            mapScale: boss == nil ? mapScale : min(1.55, mapScale + 0.06),
+            lessonBody: boss == .cosmicCleanup ? "Four orders. Keep growing and clear every card." : (boss == .giantToy ? "Reach the last size tier, then swallow the giant toy." : nil),
+            mapScale: boss == nil ? mapScale : min(2.50, mapScale + 0.08),
             startHole: startHole,
             growth: growth,
             socks: socks,
             filler: filler,
-            order: order,
+            waves: waves,
             baseTimer: timer
         )
+    }
+
+    private static func earlyWave(t: Double, rng: inout Mulberry32) -> [OrderItem] {
+        let pool: [ToyKind] = t < 0.4 ? [.duck, .car, .ballBlue, .blockRed] : [.duck, .car, .ballPink, .blockYellow, .crayonRed]
+        let kind = rng.pick(pool)
+        let count = kind.radius >= 27 ? 2 : 3
+        return [OrderItem(kind: kind, count: count)]
+    }
+
+    private static func midWave(t: Double, rng: inout Mulberry32) -> [OrderItem] {
+        let pool: [ToyKind] = t < 0.35 ? [.car, .teddy, .blockBlue] : [.teddy, .robot, .car, .rainbow]
+        let kind = rng.pick(pool)
+        let count = kind.radius >= 37 ? 1 : 2
+        return [OrderItem(kind: kind, count: count)]
+    }
+
+    private static func lateWave(t: Double, boss: BossKind?, rng: inout Mulberry32) -> [OrderItem] {
+        let kind = rng.pick(ToyKind.largeToys)
+        return [OrderItem(kind: kind, count: 1)]
+    }
+
+    private static func bossWave(boss: BossKind?, rng: inout Mulberry32) -> [OrderItem] {
+        if boss == .giantToy {
+            return [OrderItem(kind: rng.pick(ToyKind.largeToys), count: 1)]
+        }
+        return [
+            OrderItem(kind: .teddy, count: 2),
+            OrderItem(kind: .robot, count: 1)
+        ]
     }
 
     static func bossKind(for id: Int) -> BossKind? {
@@ -236,41 +300,51 @@ enum LevelGenerator {
     // MARK: - Placement
 
     private static func place(_ spec: Spec, rng: inout Mulberry32) -> LevelDefinition {
-        let width = GameBalance.mapWidth
-        let height = max(width * spec.theme.tallAspect, 920) * spec.mapScale
+        let width = GameBalance.mapWidth * spec.mapScale
+        let height = max(GameBalance.mapWidth * spec.theme.tallAspect, 920) * spec.mapScale
         var toys: [PlacedToy] = []
         var nextId = 1
 
-        func add(_ kind: ToyKind, count: Int) {
+        func add(_ kind: ToyKind, count: Int, spread: Double) {
             for _ in 0..<count {
-                let point = freePoint(in: toys, width: width, height: height, radius: kind.radius, rng: &rng)
+                let point = freePoint(in: toys, width: width, height: height, radius: kind.radius, spread: spread, rng: &rng)
                 toys.append(PlacedToy(id: nextId, kind: kind, x: point.x, y: point.y))
                 nextId += 1
             }
         }
 
-        for item in spec.order {
-            add(item.kind, count: item.count + 1) // spare copy so a blocked toy cannot soft-lock
+        for wave in spec.waves {
+            for item in wave {
+                add(item.kind, count: item.count + 1, spread: 120)
+            }
         }
-        add(.sock, count: spec.socks)
+        add(.sock, count: spec.socks, spread: 70)
 
         var fillerLeft = spec.filler
         while fillerLeft > 0 {
             let kind = rng.pick(ToyKind.smallFillers)
-            add(kind, count: 1)
+            add(kind, count: 1, spread: 28)
             fillerLeft -= 1
         }
 
-        // Growth ladder so large orders become eatable.
-        let largestOrder = spec.order.map(\.kind.radius).max() ?? 22
-        if largestOrder > GameBalance.holeRadius(normalized: spec.startHole) * GameBalance.eatFit {
-            add(.crayonRed, count: 3)
-            add(.ballBlue, count: 2)
-            add(.duck, count: 2)
+        let largest = spec.waves.flatMap { $0.map(\.kind.radius) }.max() ?? 22
+        if largest > GameBalance.holeRadius(normalized: spec.startHole) * GameBalance.eatFit {
+            add(.crayonRed, count: 4, spread: 36)
+            add(.ballBlue, count: 3, spread: 36)
+            add(.duck, count: 2, spread: 48)
         }
-        if largestOrder >= 50 {
-            add(.teddy, count: 2)
-            add(.robot, count: 1)
+        if largest >= 33 {
+            add(.car, count: 2, spread: 56)
+            add(.blockGreen, count: 2, spread: 48)
+        }
+        if largest >= 37 {
+            add(.teddy, count: 3, spread: 64)
+            add(.robot, count: 2, spread: 64)
+        }
+        if largest >= 50 {
+            add(.teddy, count: 2, spread: 64)
+            add(.robot, count: 2, spread: 64)
+            add(.rainbow, count: 1, spread: 64)
         }
 
         return LevelDefinition(
@@ -287,7 +361,7 @@ enum LevelGenerator {
             timer: spec.baseTimer,
             sockCount: spec.socks,
             fillerCount: spec.filler,
-            order: spec.order,
+            waves: spec.waves,
             toys: toys
         )
     }
@@ -297,17 +371,18 @@ enum LevelGenerator {
         width: Double,
         height: Double,
         radius: Double,
+        spread: Double,
         rng: inout Mulberry32
     ) -> (x: Double, y: Double) {
         let marginX = 36.0 + radius
         let marginY = 70.0 + radius
-        for _ in 0..<40 {
+        for _ in 0..<48 {
             let x = marginX + rng.nextDouble() * max(1, width - marginX * 2)
             let y = marginY + rng.nextDouble() * max(1, height - marginY * 2)
             let clear = toys.allSatisfy { other in
                 let dx = other.x - x
                 let dy = other.y - y
-                let minDist = other.kind.radius + radius + 8
+                let minDist = other.kind.radius + radius + spread
                 return dx * dx + dy * dy >= minDist * minDist
             }
             if clear { return (x, y) }
@@ -321,12 +396,15 @@ enum LevelGenerator {
 
     private static func repair(_ level: inout LevelDefinition, rng: inout Mulberry32) {
         var guardCount = 0
-        while guardCount < 12 {
+        while guardCount < 24 {
             guardCount += 1
             let report = LevelValidator.validate(level)
             if report.isBeatable {
-                level.timer = max(level.timer, report.minimumTimer)
+                level.timer = max(level.timer, report.minimumTimer + 4)
                 return
+            }
+            if !report.routeFailed {
+                level.timer = max(level.timer, report.minimumTimer)
             }
             if report.missingOrderCopies {
                 for item in level.order {
@@ -343,29 +421,48 @@ enum LevelGenerator {
                     level.toys[i].y = min(max(level.toys[i].y, 48 + r), level.mapHeight - 48 - r)
                 }
             }
-            if report.growthBlocked {
-                appendToys(&level, kind: .crayonPink, count: 4, rng: &rng)
-                appendToys(&level, kind: .ballPink, count: 3, rng: &rng)
-                appendToys(&level, kind: .duck, count: 2, rng: &rng)
-                if level.order.contains(where: { $0.kind.radius >= 50 }) {
-                    appendToys(&level, kind: .teddy, count: 2, rng: &rng)
-                    appendToys(&level, kind: .robot, count: 1, rng: &rng)
+            if report.growthBlocked || report.routeFailed {
+                appendToys(&level, kind: .crayonPink, count: 8, rng: &rng)
+                appendToys(&level, kind: .ballPink, count: 6, rng: &rng)
+                appendToys(&level, kind: .duck, count: 3, rng: &rng)
+                appendToys(&level, kind: .car, count: 2, rng: &rng)
+                appendToys(&level, kind: .teddy, count: 2, rng: &rng)
+                if level.order.contains(where: { $0.kind.radius >= 37 }) {
+                    appendToys(&level, kind: .robot, count: 2, rng: &rng)
+                    appendToys(&level, kind: .rainbow, count: 1, rng: &rng)
                 }
             }
-            if report.routeFailed {
-                appendToys(&level, kind: .crayonGreen, count: 3, rng: &rng)
-                appendToys(&level, kind: .car, count: 1, rng: &rng)
+            if report.durationOffPace && report.timeNeeded < LevelValidator.durationBand(for: level.id).lowerBound {
+                appendToys(&level, kind: .crayonGreen, count: 6, rng: &rng)
+                appendToys(&level, kind: .ballPurple, count: 4, rng: &rng)
             }
-            level.timer = max(level.timer, report.minimumTimer)
+            if report.durationOffPace && report.timeNeeded > LevelValidator.durationBand(for: level.id).upperBound {
+                trimFiller(&level, count: 6)
+            }
+            if !report.routeFailed {
+                level.timer = max(level.timer, report.minimumTimer)
+            }
         }
         let finalReport = LevelValidator.validate(level)
-        level.timer = max(level.timer, finalReport.minimumTimer + 6)
+        if !finalReport.routeFailed {
+            level.timer = max(level.timer, finalReport.minimumTimer + 6)
+        }
+    }
+
+    private static func trimFiller(_ level: inout LevelDefinition, count: Int) {
+        let ordered = Set(level.order.map(\.kind))
+        var removed = 0
+        level.toys.removeAll { toy in
+            guard removed < count, toy.kind.radius <= 18, !ordered.contains(toy.kind), !toy.kind.isHated else { return false }
+            removed += 1
+            return true
+        }
     }
 
     private static func appendToys(_ level: inout LevelDefinition, kind: ToyKind, count: Int, rng: inout Mulberry32) {
         var nextId = (level.toys.map(\.id).max() ?? 0) + 1
         for _ in 0..<count {
-            let point = freePoint(in: level.toys, width: level.mapWidth, height: level.mapHeight, radius: kind.radius, rng: &rng)
+            let point = freePoint(in: level.toys, width: level.mapWidth, height: level.mapHeight, radius: kind.radius, spread: 24, rng: &rng)
             level.toys.append(PlacedToy(id: nextId, kind: kind, x: point.x, y: point.y))
             nextId += 1
         }

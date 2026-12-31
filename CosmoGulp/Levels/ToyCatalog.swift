@@ -133,10 +133,30 @@ enum GameBalance {
     }
 
     static func grownRadius(current: Double, toy: ToyKind, growth: Double) -> Double {
-        current + max(1.15, toy.radius * growth * 0.20)
+        // Small steps so a level needs a real snack run before the next size tier.
+        current + max(0.12, toy.radius * growth * 0.055)
     }
 
     static func canEat(holeRadius: Double, toy: ToyKind) -> Bool {
         toy.radius <= holeRadius * eatFit
+    }
+
+    /// Typical thumb-follow pace used by the level simulation, in map points per second.
+    static let playSpeed: Double = 210
+    static let mediumTierRadius: Double = 32
+    static let largeTierRadius: Double = 50
+
+    static func sizeTier(for holeRadius: Double) -> Int {
+        if holeRadius >= largeTierRadius { return 2 }
+        if holeRadius >= mediumTierRadius { return 1 }
+        return 0
+    }
+
+    static func stars(timeLeft: Double, timer: Double, cleaned: Double) -> Int {
+        let ratio = timeLeft / max(timer, 1)
+        var stars = ratio >= 0.42 ? 3 : (ratio >= 0.18 ? 2 : 1)
+        if cleaned >= 0.82 { stars = min(3, stars + 1) }
+        if cleaned >= 0.95 && ratio >= 0.12 { stars = 3 }
+        return stars
     }
 }

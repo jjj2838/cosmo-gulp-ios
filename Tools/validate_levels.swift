@@ -45,6 +45,21 @@ enum ValidateLevels {
         print("Level 100 theme: \(LevelGenerator.level(id: 100).theme.rawValue) bg=\(LevelGenerator.level(id: 100).theme.tallBackgroundName)")
         print("Level 126 theme: \(LevelGenerator.level(id: 126).theme.rawValue) bg=\(LevelGenerator.level(id: 126).theme.tallBackgroundName)")
 
+        let samples = [1, 5, 10, 20, 50, 100, 250, 500, 1000]
+        for id in samples {
+            let level = LevelGenerator.level(id: id)
+            let report = LevelValidator.validate(level)
+            print(String(format: "Level %d: waves %d, sim %.1fs, timer %.1fs", id, level.waves.count, report.timeNeeded, level.timer))
+        }
+        let early = levels.filter { $0.id <= 20 }.map { LevelValidator.validate($0).timeNeeded }
+        let later = levels.filter { $0.id > 20 }.map { LevelValidator.validate($0).timeNeeded }
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            return sorted[sorted.count / 2]
+        }
+        print(String(format: "Early median sim %.1fs (min %.1f, max %.1f)", median(early), early.min() ?? 0, early.max() ?? 0))
+        print(String(format: "Later median sim %.1fs (min %.1f, max %.1f)", median(later), later.min() ?? 0, later.max() ?? 0))
+
         if failed > 0 {
             exit(1)
         }

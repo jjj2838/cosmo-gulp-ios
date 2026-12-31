@@ -7,12 +7,13 @@ struct LevelValidationReport {
     var growthBlocked: Bool
     var routeFailed: Bool
     var timerTooShort: Bool
+    var durationOffPace: Bool
     var timeNeeded: Double
     var minimumTimer: Double
     var notes: [String]
 
     var isBeatable: Bool {
-        !missingOrderCopies && !toysOutsideMap && !growthBlocked && !routeFailed && !timerTooShort
+        !missingOrderCopies && !toysOutsideMap && !growthBlocked && !routeFailed && !timerTooShort && !durationOffPace
     }
 }
 
@@ -21,6 +22,10 @@ enum LevelValidator {
         var notes: [String] = []
 
         var missing = false
+        if level.waves.isEmpty || level.waves.contains(where: \.isEmpty) {
+            missing = true
+            notes.append("Level has an empty order wave")
+        }
         for item in level.order {
             let have = level.toys.filter { $0.kind == item.kind }.count
             if have < item.count {
@@ -49,10 +54,16 @@ enum LevelValidator {
             notes.append("No sock-free route finishes the order")
         }
 
-        let minimum = route.timeNeeded * 1.12 + 8
+        let minimum = route.timeNeeded * 1.18 + 10
         let timerShort = level.timer + 0.001 < minimum
         if timerShort {
             notes.append(String(format: "Timer %.1f < required %.1f", level.timer, minimum))
+        }
+
+        let band = durationBand(for: level.id)
+        let durationOff = route.finished && (route.timeNeeded < band.lowerBound || route.timeNeeded > band.upperBound)
+        if durationOff {
+            notes.append(String(format: "Simulated %.1fs outside %.0f-%.0fs", route.timeNeeded, band.lowerBound, band.upperBound))
         }
 
         return LevelValidationReport(
@@ -62,30 +73,53 @@ enum LevelValidator {
             growthBlocked: !growthOK,
             routeFailed: !route.finished,
             timerTooShort: timerShort,
+            durationOffPace: durationOff,
             timeNeeded: route.timeNeeded,
             minimumTimer: minimum,
             notes: notes
         )
     }
 
+    static func durationBand(for id: Int) -> ClosedRange<Double> {
+        if id <= 20 { return 45...90 }
+        return 90...150
+    }
+
     static func validateAll(_ levels: [LevelDefinition] = LevelGenerator.allLevels()) -> [LevelValidationReport] {
         levels.map(validate)
     }
 
-    /// Eat every currently fitting non-sock toy until no more growth is possible.
+    /// Each wave must become eatable using only filler and earlier waves.
     private static func canUnlockOrder(_ level: LevelDefinition) -> Bool {
         var radius = level.startHoleRadius
-        var remaining = level.toys.filter { !$0.kind.isHated }
-        var progressed = true
-        while progressed {
-            progressed = false
-            if let idx = remaining.firstIndex(where: { GameBalance.canEat(holeRadius: radius, toy: $0.kind) }) {
-                let toy = remaining.remove(at: idx)
-                radius = GameBalance.grownRadius(current: radius, toy: toy.kind, growth: level.growth)
-                progressed = true
+        var bag = level.toys.filter { !$0.kind.isHated }
+        for (index, wave) in level.waves.enumerated() {
+            let future = Set(level.waves.suffix(from: index + 1).flatMap { $0.map(\.kind) })
+            var progressed = true
+            while progressed {
+                progressed = false
+                let blocked = wave.contains { !GameBalance.canEat(holeRadius: radius, toy: $0.kind) }
+                guard blocked else { break }
+                if let idx = bag.firstIndex(where: { toy in
+                    GameBalance.canEat(holeRadius: radius, toy: toy.kind) && !future.contains(toy.kind)
+                }) {
+                    let toy = bag.remove(at: idx)
+                    radius = GameBalance.grownRadius(current: radius, toy: toy.kind, growth: level.growth)
+                    progressed = true
+                }
+            }
+            if wave.contains(where: { !GameBalance.canEat(holeRadius: radius, toy: $0.kind) }) {
+                return false
+            }
+            for item in wave {
+                for _ in 0..<item.count {
+                    guard let idx = bag.firstIndex(where: { $0.kind == item.kind }) else { return false }
+                    let toy = bag.remove(at: idx)
+                    radius = GameBalance.grownRadius(current: radius, toy: toy.kind, growth: level.growth)
+                }
             }
         }
-        return level.order.allSatisfy { GameBalance.canEat(holeRadius: radius, toy: $0.kind) }
+        return true
     }
 
     private struct RouteResult {
@@ -93,45 +127,59 @@ enum LevelValidator {
         var timeNeeded: Double
     }
 
-    /// Greedy nearest-neighbor route that never eats socks.
+    /// Greedy route through every wave. Future-wave toys stay locked, and socks are skipped.
     private static func simulateSafeRoute(_ level: LevelDefinition) -> RouteResult {
         var radius = level.startHoleRadius
         var remaining = level.toys
-        var need: [ToyKind: Int] = [:]
-        for item in level.order { need[item.kind, default: 0] += item.count }
-
         var x = level.mapWidth * 0.5
         var y = level.mapHeight * 0.28
         var time = 0.0
         var steps = 0
-        let maxSteps = level.toys.count + 8
+        let maxSteps = level.toys.count + 12
 
-        func orderOpen() -> Bool { need.values.contains { $0 > 0 } }
+        for (index, wave) in level.waves.enumerated() {
+            var need: [ToyKind: Int] = [:]
+            for item in wave { need[item.kind, default: 0] += item.count }
+            let future = Set(level.waves.suffix(from: index + 1).flatMap { $0.map(\.kind) })
 
-        while orderOpen() && steps < maxSteps {
-            steps += 1
-            let eatable = remaining.filter { GameBalance.canEat(holeRadius: radius, toy: $0.kind) && !$0.kind.isHated }
-            guard !eatable.isEmpty else {
+            func waveOpen() -> Bool { need.values.contains { $0 > 0 } }
+
+            while waveOpen() && steps < maxSteps {
+                steps += 1
+                let eatable = remaining.filter { toy in
+                    guard !toy.kind.isHated, GameBalance.canEat(holeRadius: radius, toy: toy.kind) else { return false }
+                    if (need[toy.kind] ?? 0) > 0 { return true }
+                    return !future.contains(toy.kind)
+                }
+                guard !eatable.isEmpty else {
+                    return RouteResult(finished: false, timeNeeded: time + 999)
+                }
+
+                let waveReady = wave.allSatisfy { GameBalance.canEat(holeRadius: radius, toy: $0.kind) }
+                let orderedEatable = eatable.filter { (need[$0.kind] ?? 0) > 0 }
+                let pool = (waveReady && !orderedEatable.isEmpty) ? orderedEatable : eatable.filter { (need[$0.kind] ?? 0) == 0 }
+                let choices = pool.isEmpty ? eatable : pool
+                let target = choices.min { a, b in
+                    hypot(a.x - x, a.y - y) < hypot(b.x - x, b.y - y)
+                }!
+
+                let dist = hypot(target.x - x, target.y - y)
+                time += dist / GameBalance.playSpeed + GameBalance.eatSeconds
+                x = target.x
+                y = target.y
+                remaining.removeAll { $0.id == target.id }
+                radius = GameBalance.grownRadius(current: radius, toy: target.kind, growth: level.growth)
+                if let left = need[target.kind], left > 0 {
+                    need[target.kind] = left - 1
+                }
+            }
+
+            if waveOpen() {
                 return RouteResult(finished: false, timeNeeded: time + 999)
             }
-
-            let orderedEatable = eatable.filter { (need[$0.kind] ?? 0) > 0 }
-            let pool = orderedEatable.isEmpty ? eatable : orderedEatable
-            let target = pool.min { a, b in
-                hypot(a.x - x, a.y - y) < hypot(b.x - x, b.y - y)
-            }!
-
-            let dist = hypot(target.x - x, target.y - y)
-            time += dist / GameBalance.holeSpeed + GameBalance.eatSeconds
-            x = target.x
-            y = target.y
-            remaining.removeAll { $0.id == target.id }
-            radius = GameBalance.grownRadius(current: radius, toy: target.kind, growth: level.growth)
-            if let left = need[target.kind], left > 0 {
-                need[target.kind] = left - 1
-            }
+            time += 1.1 // Zib's happy beat before the next order
         }
 
-        return RouteResult(finished: !orderOpen(), timeNeeded: time)
+        return RouteResult(finished: true, timeNeeded: time)
     }
 }

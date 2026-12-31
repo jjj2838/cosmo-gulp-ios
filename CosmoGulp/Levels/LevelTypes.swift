@@ -96,10 +96,26 @@ struct LevelDefinition: Codable {
     var timer: Double
     var sockCount: Int
     var fillerCount: Int
-    var order: [OrderItem]
+    /// Each wave is one of Zib's orders. The level is won after the last wave.
+    var waves: [[OrderItem]]
     var toys: [PlacedToy]
 
     var startHoleRadius: Double { GameBalance.holeRadius(normalized: startHole) }
 
-    var orderTotal: Int { order.reduce(0) { $0 + $1.count } }
+    /// Flattened order across every wave, used for placement and copy counts.
+    var order: [OrderItem] {
+        var counts: [ToyKind: Int] = [:]
+        var kinds: [ToyKind] = []
+        for wave in waves {
+            for item in wave {
+                if counts[item.kind] == nil { kinds.append(item.kind) }
+                counts[item.kind, default: 0] += item.count
+            }
+        }
+        return kinds.map { OrderItem(kind: $0, count: counts[$0] ?? 0) }
+    }
+
+    var orderTotal: Int { waves.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } } }
+
+    var cleanableToyCount: Int { toys.filter { !$0.kind.isHated }.count }
 }
