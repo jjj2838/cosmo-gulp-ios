@@ -17,8 +17,10 @@ final class GameScene: SKScene {
     private var holeRadius: CGFloat = 40
     private var holeTarget = CGPoint.zero
     private var holeVelocity = CGVector.zero
-    private var followFinger: CGPoint?
-    private var followOffset = CGPoint.zero
+    /// Finger location in the SKView, in points. Reprojected every frame so camera motion cannot pull the hole off the thumb.
+    private var followFingerView: CGPoint?
+    /// Hole position relative to the finger, in view points. UIKit y grows downward, so a lift above the thumb is negative.
+    private var followOffsetView = CGPoint.zero
     private var dragging = false
     private let fingerLiftPoints: CGFloat = 100
 
@@ -75,31 +77,37 @@ final class GameScene: SKScene {
     // MARK: - Touch steering (direct follow, hole stays above the finger)
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !finished, bridge?.paused != true, let touch = touches.first else { return }
-        let finger = touch.location(in: self)
+        guard !finished, bridge?.paused != true, let touch = touches.first, let view else { return }
+        let finger = latestFinger(touch, event: event, in: view)
         dragging = true
-        followFinger = finger
+        followFingerView = finger
         // Keep the hole where it is on touch-down so it does not jump under the thumb.
-        followOffset = CGPoint(x: hole.position.x - finger.x, y: hole.position.y - finger.y)
+        let holeView = convertPoint(toView: hole.position)
+        followOffsetView = CGPoint(x: holeView.x - finger.x, y: holeView.y - finger.y)
         holeTarget = hole.position
         holeVelocity = .zero
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard dragging, !finished, bridge?.paused != true, let touch = touches.first else { return }
-        followFinger = touch.location(in: self)
+        guard dragging, !finished, bridge?.paused != true, let touch = touches.first, let view else { return }
+        followFingerView = latestFinger(touch, event: event, in: view)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         dragging = false
-        followFinger = nil
+        followFingerView = nil
         holeVelocity = .zero
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         dragging = false
-        followFinger = nil
+        followFingerView = nil
         holeVelocity = .zero
+    }
+
+    private func latestFinger(_ touch: UITouch, event: UIEvent?, in view: SKView) -> CGPoint {
+        let latest = event?.coalescedTouches(for: touch)?.last ?? touch
+        return latest.preciseLocation(in: view)
     }
 
     // MARK: - Loop
@@ -117,7 +125,8 @@ final class GameScene: SKScene {
             return
         }
 
-        followHole(dt: dt)
+        // Follow uses the real frame time so a hitch still catches the finger within the smoothing window.
+        followHole(dt: min(0.1, max(1.0 / 240.0, raw)))
         updateToys(dt: dt, now: currentTime)
         updateCamera(dt: dt, snap: false)
         if currentTime >= moodResetAt {
@@ -280,22 +289,23 @@ final class GameScene: SKScene {
     }
 
     private func followHole(dt: TimeInterval) {
-        guard dragging, let finger = followFinger else { return }
+        guard dragging, let finger = followFingerView, view != nil else { return }
 
-        let zoom = max(cameraNode.yScale, 0.01)
-        let desiredOffset = CGPoint(x: 0, y: fingerLiftPoints * zoom)
+        // UIKit y grows downward, so the hole sits fingerLiftPoints above the thumb.
+        let desiredOffset = CGPoint(x: 0, y: -fingerLiftPoints)
         // Settle onto the fixed lift quickly, without a touch-down teleport.
-        let settle = CGFloat(1 - exp(-dt / 0.030))
-        followOffset.x += (desiredOffset.x - followOffset.x) * settle
-        followOffset.y += (desiredOffset.y - followOffset.y) * settle
+        let settle = CGFloat(1 - exp(-dt / 0.028))
+        followOffsetView.x += (desiredOffset.x - followOffsetView.x) * settle
+        followOffsetView.y += (desiredOffset.y - followOffsetView.y) * settle
 
-        holeTarget = clamp(CGPoint(
-            x: finger.x + followOffset.x,
-            y: finger.y + followOffset.y
-        ))
+        let targetView = CGPoint(
+            x: finger.x + followOffsetView.x,
+            y: finger.y + followOffsetView.y
+        )
+        holeTarget = clamp(convertPoint(fromView: targetView))
 
         // Light smoothing only: about 95% caught up within 70 ms, with no speed cap.
-        let catchUp = CGFloat(1 - exp(-dt / 0.023))
+        let catchUp = CGFloat(1 - exp(-dt / 0.022))
         hole.position = clamp(CGPoint(
             x: hole.position.x + (holeTarget.x - hole.position.x) * catchUp,
             y: hole.position.y + (holeTarget.y - hole.position.y) * catchUp

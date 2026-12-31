@@ -39,7 +39,7 @@ enum LevelGenerator {
         case 1:
             return Spec(id: 1, theme: theme, boss: nil,
                         lessonTitle: "Steer the hole",
-                        lessonBody: "Drag anywhere to glide. Eat the 3 ducks!",
+                        lessonBody: "Drag to steer. The hole stays above your thumb. Eat the 3 ducks!",
                         mapScale: 1.00, startHole: 0.46, growth: 0.54, socks: 0, filler: 8,
                         order: [OrderItem(kind: .duck, count: 3)], baseTimer: 75)
         case 2:
