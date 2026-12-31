@@ -366,13 +366,13 @@ final class GameScene: SKScene {
         let target = hole.position
         let start = toy.position
         let spiral = SKAction.customAction(withDuration: 0.34) { node, elapsed in
-            let t = elapsed / 0.34
+            let t = CGFloat(elapsed / 0.34)
             let angle = t * .pi * 3
             let radius = (1 - t) * 18
-            node.position = CGPoint(
-                x: start.x + (target.x - start.x) * t + cos(angle) * radius * (1 - t),
-                y: start.y + (target.y - start.y) * t + sin(angle) * radius * (1 - t)
-            )
+            let swirl = radius * (1 - t)
+            let x = start.x + (target.x - start.x) * t + cos(angle) * swirl
+            let y = start.y + (target.y - start.y) * t + sin(angle) * swirl
+            node.position = CGPoint(x: x, y: y)
             node.zRotation = angle * 0.4
             node.setScale(max(0.05, 1 - t))
             node.alpha = 1 - t * 0.85
