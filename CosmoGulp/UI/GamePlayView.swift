@@ -445,7 +445,7 @@ final class PlayfieldHost: UIView {
             let hud = PassThroughWindow(windowScene: windowScene)
             hud.backgroundColor = .clear
             hud.windowLevel = .normal + 1
-            let root = UIViewController()
+            let root = HUDRootController()
             root.view = overlay
             hud.rootViewController = root
             hudWindow = hud
@@ -487,6 +487,12 @@ final class PlayfieldHost: UIView {
 
 /// Empty playfield areas return nil from the overlay, so the touch reaches the game window.
 final class PassThroughWindow: UIWindow {}
+
+/// The extra HUD window must hide the status bar the same way the game does.
+final class HUDRootController: UIViewController {
+    override var prefersStatusBarHidden: Bool { true }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .none }
+}
 
 /// Forwards empty playfield touches to SpriteKit, and keeps HUD buttons tappable.
 final class PlayfieldOverlayView: UIView {
