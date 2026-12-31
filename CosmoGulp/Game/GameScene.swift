@@ -56,6 +56,7 @@ final class GameScene: SKScene {
         if size.width < 2 || size.height < 2 {
             size = view.bounds.size
         }
+        NSLog("CosmoGulp didMove size=%.0fx%.0f view=%.0fx%.0f", size.width, size.height, view.bounds.width, view.bounds.height)
         rebuildWorld()
     }
 
