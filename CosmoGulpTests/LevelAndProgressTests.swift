@@ -24,6 +24,9 @@ final class LevelAndProgressTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(boss.waves.count, 3)
         XCTAssertGreaterThanOrEqual(late.waves.count, 3)
         XCTAssertFalse(GameBalance.canEat(holeRadius: early.startHoleRadius, toy: .duck))
+        XCTAssertTrue(GameBalance.canEat(holeRadius: early.startHoleRadius, toy: .crayonRed))
+        XCTAssertTrue(GameBalance.canEat(holeRadius: early.startHoleRadius, toy: .ballBlue))
+        XCTAssertTrue(GameBalance.canEat(holeRadius: early.startHoleRadius, toy: .blockRed))
         let lateGiant = late.waves.last?.contains { $0.kind.radius >= 50 } ?? false
         XCTAssertTrue(lateGiant)
     }

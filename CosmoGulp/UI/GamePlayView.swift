@@ -23,6 +23,7 @@ struct GamePlayView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .ignoresSafeArea()
                         .accessibilityIdentifier("gameCanvas")
+                        .accessibilityValue(playtestValue)
                 } else {
                     Color(red: 0.42, green: 0.48, blue: 0.58)
                         .ignoresSafeArea()
@@ -46,6 +47,16 @@ struct GamePlayView: View {
 
     private var blocksPlayfield: Bool {
         bridge.showLesson || (bridge.paused && bridge.outcome == .playing) || bridge.outcome != .playing
+    }
+
+    private var playtestValue: String {
+        let outcome: String
+        switch bridge.outcome {
+        case .playing: outcome = "playing"
+        case .won: outcome = "won"
+        case .lost: outcome = "lost"
+        }
+        return "eaten=\(bridge.eatenCount);radius=\(String(format: "%.1f", bridge.holeRadius));wave=\(bridge.waveIndex);x=\(Int(bridge.holeViewX));outcome=\(outcome)"
     }
 
     /// HUD lives in its own window so SpriteKit toys cannot composite above the timer, stars, or buttons.
@@ -360,6 +371,9 @@ struct GamePlayView: View {
             bridge.showLesson = false
             bridge.paused = true
             made.setPaused(true)
+        }
+        if model.isAutoplayRun {
+            bridge.showLesson = false
         }
         Task { _ = await model.level(id: levelId) }
     }

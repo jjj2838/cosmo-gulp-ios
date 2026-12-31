@@ -68,6 +68,9 @@ final class GameBridge: ObservableObject {
     @Published var levelId: Int = 1
     @Published var themeName: String = ""
     @Published var bossTitle: String?
+    @Published var eatenCount: Int = 0
+    @Published var holeRadius: Double = 0
+    @Published var holeViewX: Double = 0
 
     var scene: GameScene?
 
@@ -95,8 +98,12 @@ final class GameBridge: ObservableObject {
             guard let index = args.firstIndex(of: "-screenshotScreen"), args.indices.contains(index + 1) else { return nil }
             return args[index + 1]
         }()
-        let hideLesson = screenshotScreen == "game" || screenshotScreen == "win" || screenshotScreen == "pause"
+        let autoplay = args.contains("-autoplay") || args.contains("-autoplayLevel")
+        let hideLesson = screenshotScreen == "game" || screenshotScreen == "win" || screenshotScreen == "pause" || autoplay
         showLesson = level.lessonTitle != nil && !hideLesson
+        eatenCount = 0
+        holeRadius = level.startHoleRadius
+        holeViewX = 0
         self.coins = coins
     }
 }
