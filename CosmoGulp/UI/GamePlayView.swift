@@ -48,7 +48,7 @@ struct GamePlayView: View {
         bridge.showLesson || (bridge.paused && bridge.outcome == .playing) || bridge.outcome != .playing
     }
 
-    /// HUD lives inside the SKView so SpriteKit toys cannot composite above the timer, stars, or buttons.
+    /// HUD lives in its own window so SpriteKit toys cannot composite above the timer, stars, or buttons.
     private func playChrome(size: CGSize, insets: EdgeInsets) -> some View {
         ZStack {
             hudScrim(insets: insets)
@@ -381,13 +381,19 @@ private struct SpriteKitContainer: UIViewRepresentable {
         host.setChrome(chrome, blocksPlayfield: blocksPlayfield, hitMap: hitMap)
         host.playfield.presentIfReady()
     }
+
+    static func dismantleUIView(_ host: PlayfieldHost, coordinator: ()) {
+        host.tearDownHUD()
+    }
 }
 
-/// Hosts the Metal playfield. The HUD is a subview of the SKView so it draws above SpriteKit.
+/// Hosts the Metal playfield. SpriteKit can composite above views inside its own
+/// window, so the HUD lives in a separate window stacked above the playfield.
 final class PlayfieldHost: UIView {
     let playfield = PlayfieldView()
     private var hosting: UIHostingController<AnyView>?
     private let overlay = PlayfieldOverlayView()
+    private var hudWindow: UIWindow?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -402,36 +408,60 @@ final class PlayfieldHost: UIView {
         addSubview(playfield)
         overlay.backgroundColor = .clear
         overlay.isOpaque = false
-        playfield.attachOverlay(overlay)
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        attachHostingControllerIfNeeded()
+        syncHUDWindow()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         playfield.frame = bounds
-        overlay.frame = playfield.bounds
-        hosting?.view.frame = overlay.bounds
-        attachHostingControllerIfNeeded()
+        syncHUDWindow()
         playfield.presentIfReady()
     }
 
-    private func attachHostingControllerIfNeeded() {
-        guard let hosting, hosting.parent == nil else { return }
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let parent = current as? UIViewController {
-                parent.addChild(hosting)
-                hosting.didMove(toParent: parent)
-                return
-            }
-            responder = current.next
+    func tearDownHUD() {
+        hosting?.willMove(toParent: nil)
+        hosting?.view.removeFromSuperview()
+        hosting?.removeFromParent()
+        hudWindow?.isHidden = true
+        hudWindow?.rootViewController = nil
+        hudWindow = nil
+    }
+
+    private func syncHUDWindow() {
+        guard let window, let windowScene = window.windowScene, bounds.width > 1, bounds.height > 1 else {
+            hudWindow?.isHidden = true
+            return
         }
+        if hudWindow == nil {
+            let hud = PassThroughWindow(windowScene: windowScene)
+            hud.backgroundColor = .clear
+            hud.windowLevel = .normal + 1
+            let root = UIViewController()
+            root.view = overlay
+            hud.rootViewController = root
+            hudWindow = hud
+        }
+        hudWindow?.frame = convert(bounds, to: nil)
+        overlay.frame = hudWindow?.bounds ?? bounds
+        hosting?.view.frame = overlay.bounds
+        attachHostingControllerIfNeeded()
+        hudWindow?.isHidden = false
+    }
+
+    private func attachHostingControllerIfNeeded() {
+        guard let hosting, hosting.parent == nil, let root = hudWindow?.rootViewController else { return }
+        root.addChild(hosting)
+        if hosting.view.superview !== overlay {
+            overlay.addSubview(hosting.view)
+        }
+        hosting.view.frame = overlay.bounds
+        hosting.didMove(toParent: root)
     }
 
     func setChrome(_ chrome: AnyView, blocksPlayfield: Bool, hitMap: PlayfieldHitMap) {
@@ -448,8 +478,12 @@ final class PlayfieldHost: UIView {
             overlay.addSubview(hosting.view)
             hosting.view.frame = overlay.bounds
         }
+        syncHUDWindow()
     }
 }
+
+/// Empty playfield areas return nil from the overlay, so the touch reaches the game window.
+final class PassThroughWindow: UIWindow {}
 
 /// Forwards empty playfield touches to SpriteKit, and keeps HUD buttons tappable.
 final class PlayfieldOverlayView: UIView {
@@ -516,21 +550,8 @@ final class PlayfieldView: SKView {
         presentIfReady()
     }
 
-    func attachOverlay(_ overlay: UIView) {
-        if overlay.superview !== self {
-            overlay.removeFromSuperview()
-            addSubview(overlay)
-        }
-        overlay.frame = bounds
-        bringSubviewToFront(overlay)
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let overlay = subviews.last, overlay !== self {
-            overlay.frame = bounds
-            bringSubviewToFront(overlay)
-        }
         presentIfReady()
     }
 
@@ -545,9 +566,6 @@ final class PlayfieldView: SKView {
         }
         isPaused = false
         preferredFramesPerSecond = 120
-        if let overlay = subviews.last {
-            bringSubviewToFront(overlay)
-        }
     }
 }
 
