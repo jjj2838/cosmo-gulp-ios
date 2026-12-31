@@ -1,0 +1,167 @@
+name: TestFlight
+
+# Manual trigger only. Pushing to main does NOT start a build.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number (CFBundleVersion). Leave empty to use the workflow run number."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check required secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing GitHub repository secret(s): ${missing[*]}. Add them under Settings > Secrets and variables > Actions, then run this workflow again."
+            exit 1
+          fi
+          echo "All 4 required secrets are present."
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          # App Store Connect rejects uploads built with an SDK older than iOS 26.
+          # The macos-15 image defaults Xcode.app to 16.4, so pick the newest Xcode 26+ installed.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '/Xcode_(2[6-9]|[3-9][0-9])(\.[0-9]+)*\.app$' | sort -V | tail -1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "::error::No Xcode 26 or newer found on this runner."
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "Selecting $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Write App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          KEY_ID="$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')"
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${KEY_ID}.p8"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          umask 077
+          # Accept the .p8 either as raw PEM text or as base64-encoded text, and turn literal \n into newlines.
+          raw="$ASC_PRIVATE_KEY"
+          if [[ "$raw" != *"BEGIN PRIVATE KEY"* ]]; then
+            echo "ASC_PRIVATE_KEY looks base64-encoded; decoding it."
+            raw="$(printf '%s' "$raw" | tr -d '[:space:]' | python3 -c 'import sys, base64; sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read()))')"
+          fi
+          # Turn literal \n sequences into real newlines.
+          raw="${raw//\\n/$'\n'}"
+          raw="${raw//$'\r'/}"
+          if [[ "$raw" != *"BEGIN PRIVATE KEY"* || "$raw" != *"END PRIVATE KEY"* ]]; then
+            echo "::error::ASC_PRIVATE_KEY does not look like a .p8 private key."
+            exit 1
+          fi
+          printf '%s\n' "$raw" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+
+      - name: Archive (automatic cloud-managed signing)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+        run: |
+          set -euo pipefail
+          BUILD_NUM="$(printf '%s' "$BUILD_NUMBER" | tr -d '[:space:]')"
+          if ! [[ "$BUILD_NUM" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::Build number must look like 12 or 1.0.3, got '$BUILD_NUM'"
+            exit 1
+          fi
+          echo "BUILD_NUM=$BUILD_NUM" >> "$GITHUB_ENV"
+          echo "Using build number $BUILD_NUM"
+          set -o pipefail
+          xcodebuild archive \
+            -project RocketStacker.xcodeproj \
+            -scheme RocketStacker \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/RocketStacker.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')" \
+            -authenticationKeyIssuerID "$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E 'error:|warning: .*sign|Signing Identity|ARCHIVE (SUCCEEDED|FAILED)|Provisioning|Resolve Package|note: ' || true
+          if ! grep -q '\*\* ARCHIVE SUCCEEDED \*\*' "$RUNNER_TEMP/archive.log"; then
+            echo "::error::Archive failed"
+            tail -80 "$RUNNER_TEMP/archive.log"
+            exit 1
+          fi
+          echo "Archive succeeded."
+
+      - name: Export and upload to App Store Connect / TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          export TEAM="$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')"
+          python3 -c 'import os, plistlib; plistlib.dump({"method": "app-store-connect", "destination": "upload", "signingStyle": "automatic", "teamID": os.environ["TEAM"], "uploadSymbols": True, "manageAppVersionAndBuildNumber": False}, open(os.environ["RUNNER_TEMP"] + "/ExportOptions.plist", "wb"))'
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/RocketStacker.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')" \
+            -authenticationKeyIssuerID "$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
+          if ! grep -q '\*\* EXPORT SUCCEEDED \*\*' "$RUNNER_TEMP/export.log"; then
+            echo "::error::Export/upload failed"
+            exit 1
+          fi
+          echo "Upload to App Store Connect succeeded (build ${BUILD_NUM:-?})."
+
+      - name: Delete API key and signing leftovers
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 || true
+          ls "$RUNNER_TEMP" | grep -i authkey || echo "API key file removed."
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RocketStacker-build-logs
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+            ${{ runner.temp }}/export
+          if-no-files-found: ignore
