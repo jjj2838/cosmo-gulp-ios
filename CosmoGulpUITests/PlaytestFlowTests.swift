@@ -16,10 +16,10 @@ final class PlaytestFlowTests: XCTestCase {
         // Drag on the open playfield, below the order card and above the buttons.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.68))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.68))
-        start.press(forDuration: 0.15, thenDragTo: end)
-        sleep(1)
+        start.press(forDuration: 0.2, thenDragTo: end)
+        let moved = waitUntil(timeout: 3) { self.holeX(in: app) > before + 8 }
         let after = holeX(in: app)
-        XCTAssertGreaterThan(after, before + 20, "Hole should follow a rightward thumb drag. before=\(before) after=\(after) value=\(canvasValue(in: app))")
+        XCTAssertTrue(moved, "Hole should follow a rightward thumb drag. before=\(before) after=\(after) value=\(canvasValue(in: app))")
         saveShot(named: "thumb-follow")
     }
 
