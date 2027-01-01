@@ -69,10 +69,10 @@ enum ToyKind: String, CaseIterable, Codable, Hashable {
         case .crayonGreen, .crayonPink, .crayonPurple, .crayonRed: return 15
         case .ballBlue, .ballPink, .ballPurple: return 18
         case .sock: return 20
-        case .duck: return 22
+        case .duck: return 29
         case .blockBlue, .blockGreen, .blockPurple, .blockRed, .blockYellow: return 24
         case .blockTriangle: return 25
-        case .car: return 27
+        case .car: return 32
         case .teddy: return 33
         case .robot: return 37
         case .rainbow: return 41
@@ -103,7 +103,7 @@ enum ToyKind: String, CaseIterable, Codable, Hashable {
         .crayonRed, .crayonPink, .crayonGreen, .crayonPurple,
         .ballBlue, .ballPink, .ballPurple,
         .duck, .blockRed, .blockBlue, .blockGreen, .blockYellow, .blockPurple,
-        .blockTriangle, .car
+        .blockTriangle
     ]
 
     static let mediumToys: [ToyKind] = [.teddy, .robot, .rainbow, .blockArch]
@@ -132,9 +132,12 @@ enum GameBalance {
         normalized * holeScale
     }
 
+    /// Crayons, balls, and small blocks must fit at level start.
+    static let starterFillerMaxRadius: Double = 25
+
     static func grownRadius(current: Double, toy: ToyKind, growth: Double) -> Double {
-        // Small steps so a level needs a real snack run before the next size tier.
-        current + max(0.12, toy.radius * growth * 0.055)
+        // Enough growth that a short snack run unlocks the first ordered toy.
+        current + max(0.16, toy.radius * growth * 0.022)
     }
 
     static func canEat(holeRadius: Double, toy: ToyKind) -> Bool {
@@ -143,8 +146,10 @@ enum GameBalance {
 
     /// Typical thumb-follow pace used by the level simulation, in map points per second.
     static let playSpeed: Double = 210
-    static let mediumTierRadius: Double = 32
+    static let mediumTierRadius: Double = 34
     static let largeTierRadius: Double = 50
+    /// Reference playfield width used to frame the camera. Larger rooms scroll past this window.
+    static let framedMapWidth: Double = 390
 
     static func sizeTier(for holeRadius: Double) -> Int {
         if holeRadius >= largeTierRadius { return 2 }

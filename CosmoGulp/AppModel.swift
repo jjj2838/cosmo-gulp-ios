@@ -28,6 +28,9 @@ final class AppModel: ObservableObject {
             if case .play(let id) = forced {
                 Task { _ = await self.level(id: id) }
             }
+        } else if let level = Self.autoplayLevel() {
+            screen = .play(level)
+            Task { _ = await self.level(id: level) }
         }
     }
 
@@ -99,6 +102,17 @@ final class AppModel: ObservableObject {
     }
 
     var isScreenshotRun: Bool { screenshotScreen != nil }
+
+    static func autoplayLevel() -> Int? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-autoplayLevel"), args.indices.contains(index + 1),
+              let level = Int(args[index + 1]) else {
+            return nil
+        }
+        return min(max(level, 1), LevelGenerator.levelCount)
+    }
+
+    var isAutoplayRun: Bool { Self.autoplayLevel() != nil }
 
     private static func screenshotLessonLevel() -> Int {
         let args = ProcessInfo.processInfo.arguments

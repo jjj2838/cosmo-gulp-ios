@@ -288,8 +288,82 @@ jobs:
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
 
+  playtest:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '/Xcode_(2[6-9]|[3-9][0-9])(\.[0-9]+)*\.app$' | sort -V | tail -1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "::error::No Xcode 26 or newer found on this runner."
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Autoplay levels in the simulator
+        run: |
+          set -euo pipefail
+          UDID="$(python3 - <<'PY'
+          import json, subprocess
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True))
+          runtimes = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available", "-j"], text=True))
+          ios = [r for r in runtimes.get("runtimes", []) if r.get("isAvailable") and "iOS" in r.get("name", "")]
+          ios18 = [r for r in ios if str(r.get("version", "")).startswith("18")]
+          runtime = (ios18[-1] if ios18 else sorted(ios, key=lambda r: r.get("version", ""))[-1])["identifier"]
+          match = None
+          for runtime_name, group in devices.get("devices", {}).items():
+              if runtime_name != runtime and "18" not in runtime_name:
+                  continue
+              for device in group:
+                  if device.get("name") == "iPhone 15" and device.get("isAvailable", True):
+                      match = device["udid"]
+                      break
+              if match:
+                  break
+          if not match:
+              # Create the device on the chosen runtime when the stock list does not include it.
+              match = subprocess.check_output(["xcrun", "simctl", "create", "CosmoPlaytest", "iPhone 15", runtime], text=True).strip()
+          print(match)
+          PY
+          )"
+          echo "Playtest simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          mkdir -p "$RUNNER_TEMP/playtest"
+          xcodebuild test \
+            -project CosmoGulp.xcodeproj \
+            -scheme CosmoGulp \
+            -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/PlaytestDerivedData" \
+            -only-testing:CosmoGulpUITests/PlaytestFlowTests \
+            -resultBundlePath "$RUNNER_TEMP/playtest/Playtest.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+          # Pull screenshot attachments out of the result bundle when xcresulttool can export them.
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/playtest/Playtest.xcresult" --output-path "$RUNNER_TEMP/playtest/attachments" || true
+          find "$RUNNER_TEMP/playtest" -name "*.png" -maxdepth 3 -print
+
+      - name: Upload playtest screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmo-gulp-playtest
+          path: ${{ runner.temp }}/playtest
+          if-no-files-found: ignore
+
   testflight:
-    needs: screenshots
+    needs: [screenshots, playtest]
     runs-on: macos-15
     timeout-minutes: 60
     steps:

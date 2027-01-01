@@ -40,6 +40,8 @@ final class GameScene: SKScene {
     private var shakeAmp: CGFloat = 0
     private var cameraFocus = CGPoint.zero
     private var built = false
+    private var autoplay = false
+    private var autoplayTargetId: Int?
 
     private let lightHaptic = UIImpactFeedbackGenerator(style: .light)
     private let mediumHaptic = UIImpactFeedbackGenerator(style: .medium)
@@ -129,7 +131,11 @@ final class GameScene: SKScene {
         }
 
         // Follow uses the real frame time so a hitch still catches the finger within the smoothing window.
-        followHole(dt: min(0.1, max(1.0 / 240.0, raw)))
+        if autoplay {
+            driveAutoplay(dt: dt)
+        } else {
+            followHole(dt: min(0.1, max(1.0 / 240.0, raw)))
+        }
         updateToys(dt: dt, now: currentTime)
         hideToysUnderHUD()
         updateCamera(dt: dt, snap: false)
@@ -189,6 +195,8 @@ final class GameScene: SKScene {
         addChild(cameraNode)
 
         layoutScale()
+        let args = ProcessInfo.processInfo.arguments
+        autoplay = args.contains("-autoplay") || args.contains("-autoplayLevel")
 
         backdrop.texture = SKTexture(imageNamed: level.theme.tallBackgroundName)
         backdrop.color = SKColor(white: 0.58, alpha: 1)
@@ -241,10 +249,11 @@ final class GameScene: SKScene {
     private func layoutScale() {
         let viewW = max(size.width, 1)
         let viewH = max(size.height, 1)
-        // Cover the display width with a little extra so zoom and camera clamp never show bars.
-        var scale = (viewW * 1.16) / CGFloat(level.mapWidth)
-        if CGFloat(level.mapHeight) * scale < viewH * 1.08 {
-            scale = (viewH * 1.08) / CGFloat(level.mapHeight)
+        // Frame a readable window around the hole. Larger rooms scroll; they must not shrink the hole.
+        var scale = (viewW * 1.02) / CGFloat(GameBalance.framedMapWidth)
+        let framedHeight = CGFloat(GameBalance.baseMapHeight)
+        if framedHeight * scale < viewH * 0.92 {
+            scale = (viewH * 0.92) / framedHeight
         }
         unit = scale
         mapWidth = CGFloat(level.mapWidth) * unit
@@ -578,7 +587,8 @@ final class GameScene: SKScene {
         guard viewW > 1, viewH > 1 else { return }
 
         let tier = GameBalance.sizeTier(for: Double(holeRadius / max(unit, 0.01)))
-        var targetZoom = 1.0 + CGFloat(tier) * 0.09
+        // Start framed on the hole. Zoom out only after the hole grows into a larger tier.
+        var targetZoom = 1.0 + CGFloat(tier) * 0.10
         // Never zoom out far enough to reveal anything beside the padded backdrop.
         let maxZoom = min(mapWidth / viewW, mapHeight / viewH) * 0.98
         targetZoom = min(targetZoom, max(1, maxZoom))
@@ -674,6 +684,41 @@ final class GameScene: SKScene {
             self.bridge?.waveIndex = waveNow
             self.bridge?.waveCount = waves
             self.bridge?.cleanedRatio = cleaned
+            self.bridge?.eatenCount = self.eatenCount
+            self.bridge?.holeRadius = Double(self.holeRadius / max(self.unit, 0.01))
+            self.bridge?.holeViewX = Double(self.convertPoint(toView: self.hole.position).x)
+            self.bridge?.holeWorldX = Double(self.hole.position.x)
+        }
+    }
+
+    /// Debug autoplay used by the simulator playtest. Steers toward the nearest toy the hole can eat.
+    private func driveAutoplay(dt: TimeInterval) {
+        let radius = Double(holeRadius / max(unit, 0.01))
+        let candidates = toys.filter { toy in
+            guard !toy.consumed && !toy.swallowing else { return false }
+            guard !toy.placed.kind.isHated else { return false }
+            guard GameBalance.canEat(holeRadius: radius, toy: toy.placed.kind) else { return false }
+            return !isLocked(toy.placed.kind)
+        }
+        let ordered = candidates.filter { (remaining[$0.placed.kind] ?? 0) > 0 }
+        let pool = ordered.isEmpty ? candidates : ordered
+        guard let target = pool.min(by: { a, b in
+            hypot(a.position.x - hole.position.x, a.position.y - hole.position.y)
+                < hypot(b.position.x - hole.position.x, b.position.y - hole.position.y)
+        }) else { return }
+
+        autoplayTargetId = target.placed.id
+        let dx = target.position.x - hole.position.x
+        let dy = target.position.y - hole.position.y
+        let dist = hypot(dx, dy)
+        let speed = CGFloat(GameBalance.playSpeed) * unit * 1.8
+        if dist > 1 {
+            let step = min(dist, speed * CGFloat(dt))
+            hole.position = clamp(CGPoint(
+                x: hole.position.x + dx / dist * step,
+                y: hole.position.y + dy / dist * step
+            ))
+            holeTarget = hole.position
         }
     }
 }

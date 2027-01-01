@@ -4,7 +4,9 @@ struct LevelValidationReport {
     var levelId: Int
     var missingOrderCopies: Bool
     var toysOutsideMap: Bool
+    var toysOverlap: Bool
     var growthBlocked: Bool
+    var startNotPlayable: Bool
     var routeFailed: Bool
     var timerTooShort: Bool
     var durationOffPace: Bool
@@ -13,7 +15,7 @@ struct LevelValidationReport {
     var notes: [String]
 
     var isBeatable: Bool {
-        !missingOrderCopies && !toysOutsideMap && !growthBlocked && !routeFailed && !timerTooShort && !durationOffPace
+        !missingOrderCopies && !toysOutsideMap && !toysOverlap && !growthBlocked && !startNotPlayable && !routeFailed && !timerTooShort && !durationOffPace
     }
 }
 
@@ -44,6 +46,38 @@ enum LevelValidator {
             }
         }
 
+        var overlap = false
+        outer: for i in level.toys.indices {
+            for j in level.toys.indices where j > i {
+                let a = level.toys[i]
+                let b = level.toys[j]
+                let dx = a.x - b.x
+                let dy = a.y - b.y
+                let minDist = a.kind.radius + b.kind.radius + 1.5
+                if dx * dx + dy * dy < minDist * minDist {
+                    overlap = true
+                    notes.append("Toys \(a.id) and \(b.id) overlap")
+                    break outer
+                }
+            }
+        }
+
+        let startRadius = level.startHoleRadius
+        let starterReady = ToyKind.allCases.contains { kind in
+            kind.radius <= GameBalance.starterFillerMaxRadius && GameBalance.canEat(holeRadius: startRadius, toy: kind)
+        } && GameBalance.canEat(holeRadius: startRadius, toy: .crayonRed)
+            && GameBalance.canEat(holeRadius: startRadius, toy: .ballBlue)
+            && GameBalance.canEat(holeRadius: startRadius, toy: .blockRed)
+        let firstWave = level.waves.first ?? []
+        let firstWaveLocked = !firstWave.isEmpty && firstWave.allSatisfy { !GameBalance.canEat(holeRadius: startRadius, toy: $0.kind) }
+        let startPlayable = starterReady && firstWaveLocked
+        if !starterReady {
+            notes.append("Small filler is not eatable at level start")
+        }
+        if !firstWaveLocked {
+            notes.append("First-wave order is already eatable at level start")
+        }
+
         let growthOK = canUnlockOrder(level)
         if !growthOK {
             notes.append("Ordered toys never become eatable from achievable growth")
@@ -70,7 +104,9 @@ enum LevelValidator {
             levelId: level.id,
             missingOrderCopies: missing,
             toysOutsideMap: outside,
+            toysOverlap: overlap,
             growthBlocked: !growthOK,
+            startNotPlayable: !startPlayable,
             routeFailed: !route.finished,
             timerTooShort: timerShort,
             durationOffPace: durationOff,
@@ -100,8 +136,12 @@ enum LevelValidator {
                 progressed = false
                 let blocked = wave.contains { !GameBalance.canEat(holeRadius: radius, toy: $0.kind) }
                 guard blocked else { break }
+                var reserved: [ToyKind: Int] = [:]
+                for item in wave { reserved[item.kind, default: 0] += item.count }
                 if let idx = bag.firstIndex(where: { toy in
-                    GameBalance.canEat(holeRadius: radius, toy: toy.kind) && !future.contains(toy.kind)
+                    guard GameBalance.canEat(holeRadius: radius, toy: toy.kind), !future.contains(toy.kind) else { return false }
+                    let left = bag.filter { $0.kind == toy.kind }.count
+                    return left > (reserved[toy.kind] ?? 0)
                 }) {
                     let toy = bag.remove(at: idx)
                     radius = GameBalance.grownRadius(current: radius, toy: toy.kind, growth: level.growth)
