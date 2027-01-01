@@ -500,7 +500,16 @@ final class PlayfieldHost: UIView {
 }
 
 /// Empty playfield areas return nil from the overlay, so the touch reaches the game window.
-final class PassThroughWindow: UIWindow {}
+final class PassThroughWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        // Returning the window or its empty root would swallow the drag instead of passing it down.
+        if hit == nil || hit === self || hit === rootViewController?.view {
+            return nil
+        }
+        return hit
+    }
+}
 
 /// The extra HUD window must hide the status bar the same way the game does.
 final class HUDRootController: UIViewController {

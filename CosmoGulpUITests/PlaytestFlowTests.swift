@@ -13,12 +13,13 @@ final class PlaytestFlowTests: XCTestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 12) || app.buttons["pauseButton"].waitForExistence(timeout: 12))
         sleep(2)
         let before = holeX(in: app)
-        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.62))
-        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.62))
-        start.press(forDuration: 0.05, thenDragTo: end)
+        // Drag on the open playfield, below the order card and above the buttons.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.68))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.68))
+        start.press(forDuration: 0.15, thenDragTo: end)
         sleep(1)
         let after = holeX(in: app)
-        XCTAssertGreaterThan(after, before + 20, "Hole should follow a rightward thumb drag. before=\(before) after=\(after)")
+        XCTAssertGreaterThan(after, before + 20, "Hole should follow a rightward thumb drag. before=\(before) after=\(after) value=\(canvasValue(in: app))")
         saveShot(named: "thumb-follow")
     }
 
