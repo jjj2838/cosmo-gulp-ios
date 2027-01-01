@@ -39,6 +39,8 @@ final class GameScene: SKScene {
     private var shakeTime: CGFloat = 0
     private var shakeAmp: CGFloat = 0
     private var cameraFocus = CGPoint.zero
+    private var cameraVelocity = CGVector.zero
+    private var cameraZoomVelocity: CGFloat = 0
     private var built = false
     private var autoplay = false
     private var autoplayTargetId: Int?
@@ -237,6 +239,8 @@ final class GameScene: SKScene {
             eatenCount = 0
             sizeTier = GameBalance.sizeTier(for: Double(holeRadius / max(unit, 0.01)))
             cameraZoom = 1
+            cameraVelocity = .zero
+            cameraZoomVelocity = 0
             lastUpdate = 0
             lightHaptic.prepare()
         }
@@ -594,37 +598,58 @@ final class GameScene: SKScene {
         targetZoom = min(targetZoom, max(1, maxZoom))
         if snap {
             cameraZoom = targetZoom
+            cameraZoomVelocity = 0
         } else {
-            let pull = CGFloat(1 - exp(-6 * dt))
-            cameraZoom += (targetZoom - cameraZoom) * pull
+            cameraZoom = smoothDamp(
+                current: cameraZoom,
+                target: targetZoom,
+                velocity: &cameraZoomVelocity,
+                smoothTime: 0.46,
+                maxSpeed: 0.55,
+                dt: CGFloat(dt)
+            )
         }
         let zoom = cameraZoom
         cameraNode.setScale(zoom)
 
         let halfW = viewW * zoom / 2
         let halfH = viewH * zoom / 2
-        var x = hole.position.x
-        var y = hole.position.y
-        if mapWidth > halfW * 2 {
-            x = min(max(x, halfW), mapWidth - halfW)
-        } else {
-            x = mapWidth / 2
-        }
-        if mapHeight > halfH * 2 {
-            y = min(max(y, halfH), mapHeight - halfH)
-        } else {
-            y = mapHeight / 2
-        }
+        // Dead zone is the middle 45% of the screen. The camera stays put inside it.
+        let deadHalfW = halfW * 0.45
+        let deadHalfH = halfH * 0.45
+        let edgeBandW = halfW * 0.16
+        let edgeBandH = halfH * 0.16
+
+        var targetX = deadZoneTarget(hole: hole.position.x, camera: cameraFocus.x, deadHalf: deadHalfW)
+        var targetY = deadZoneTarget(hole: hole.position.y, camera: cameraFocus.y, deadHalf: deadHalfH)
+        targetX = clampedCameraAxis(targetX, half: halfW, map: mapWidth)
+        targetY = clampedCameraAxis(targetY, half: halfH, map: mapHeight)
+
+        let nearEdge = abs(hole.position.x - cameraFocus.x) > halfW - edgeBandW
+            || abs(hole.position.y - cameraFocus.y) > halfH - edgeBandH
+        // Calm follow normally. Speed up only when the hole is about to leave the screen.
+        let smoothTime: CGFloat = nearEdge ? 0.22 : 0.44
+        let maxSpeed: CGFloat = nearEdge ? 540 : 240
 
         if snap {
-            cameraFocus = CGPoint(x: x, y: y)
+            cameraFocus = CGPoint(x: targetX, y: targetY)
+            cameraVelocity = .zero
         } else {
-            let follow = CGFloat(1 - exp(-10 * dt))
+            var vx = cameraVelocity.dx
+            var vy = cameraVelocity.dy
+            let step = CGFloat(dt)
             cameraFocus = CGPoint(
-                x: cameraFocus.x + (x - cameraFocus.x) * follow,
-                y: cameraFocus.y + (y - cameraFocus.y) * follow
+                x: smoothDamp(current: cameraFocus.x, target: targetX, velocity: &vx, smoothTime: smoothTime, maxSpeed: maxSpeed, dt: step),
+                y: smoothDamp(current: cameraFocus.y, target: targetY, velocity: &vy, smoothTime: smoothTime, maxSpeed: maxSpeed, dt: step)
             )
+            cameraVelocity = CGVector(dx: vx, dy: vy)
         }
+
+        cameraFocus = keepHoleVisible(cameraFocus, halfW: halfW, halfH: halfH)
+        cameraFocus.x = clampedCameraAxis(cameraFocus.x, half: halfW, map: mapWidth)
+        cameraFocus.y = clampedCameraAxis(cameraFocus.y, half: halfH, map: mapHeight)
+        // Map clamping must not push the hole off screen.
+        cameraFocus = keepHoleVisible(cameraFocus, halfW: halfW, halfH: halfH)
 
         var shown = cameraFocus
         if shakeTime > 0 {
@@ -635,6 +660,63 @@ final class GameScene: SKScene {
             shown.y += wobble * 0.35
         }
         cameraNode.position = shown
+    }
+
+    private func deadZoneTarget(hole: CGFloat, camera: CGFloat, deadHalf: CGFloat) -> CGFloat {
+        let delta = hole - camera
+        if abs(delta) <= deadHalf { return camera }
+        return hole - (delta > 0 ? deadHalf : -deadHalf)
+    }
+
+    private func clampedCameraAxis(_ value: CGFloat, half: CGFloat, map: CGFloat) -> CGFloat {
+        if map > half * 2 {
+            return min(max(value, half), map - half)
+        }
+        return map / 2
+    }
+
+    /// Keep the hole fully on screen even when it has run ahead of the camera.
+    private func keepHoleVisible(_ camera: CGPoint, halfW: CGFloat, halfH: CGFloat) -> CGPoint {
+        let margin = holeRadius + 10
+        var x = camera.x
+        var y = camera.y
+        let minX = x - halfW + margin
+        let maxX = x + halfW - margin
+        let minY = y - halfH + margin
+        let maxY = y + halfH - margin
+        if hole.position.x < minX { x = hole.position.x - halfW + margin }
+        if hole.position.x > maxX { x = hole.position.x + halfW - margin }
+        if hole.position.y < minY { y = hole.position.y - halfH + margin }
+        if hole.position.y > maxY { y = hole.position.y + halfH - margin }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// Critically damped follow. It eases in without overshooting or jittering.
+    private func smoothDamp(
+        current: CGFloat,
+        target: CGFloat,
+        velocity: inout CGFloat,
+        smoothTime: CGFloat,
+        maxSpeed: CGFloat,
+        dt: CGFloat
+    ) -> CGFloat {
+        let time = max(0.0001, smoothTime)
+        let omega = 2 / time
+        let x = omega * dt
+        let exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+        var change = current - target
+        let originalTarget = target
+        let maxChange = maxSpeed * time
+        change = min(max(change, -maxChange), maxChange)
+        let adjustedTarget = current - change
+        let temp = (velocity + omega * change) * dt
+        velocity = (velocity - omega * temp) * exp
+        var output = adjustedTarget + (change + temp) * exp
+        if (originalTarget - current > 0) == (output > originalTarget) {
+            output = originalTarget
+            velocity = 0
+        }
+        return output
     }
 
     private func clamp(_ point: CGPoint) -> CGPoint {
