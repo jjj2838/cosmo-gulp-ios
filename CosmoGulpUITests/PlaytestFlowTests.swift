@@ -18,7 +18,7 @@ final class PlaytestFlowTests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
         sleep(1)
         let after = holeX(in: app)
-        XCTAssertGreaterThan(after, before + 12, "Hole should follow a rightward thumb drag. before=\(before) after=\(after)")
+        XCTAssertGreaterThan(after, before + 20, "Hole should follow a rightward thumb drag. before=\(before) after=\(after)")
         saveShot(named: "thumb-follow")
     }
 

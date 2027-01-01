@@ -71,6 +71,7 @@ final class GameBridge: ObservableObject {
     @Published var eatenCount: Int = 0
     @Published var holeRadius: Double = 0
     @Published var holeViewX: Double = 0
+    @Published var holeWorldX: Double = 0
 
     var scene: GameScene?
 

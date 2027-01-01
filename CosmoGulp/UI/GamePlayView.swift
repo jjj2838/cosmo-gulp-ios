@@ -56,7 +56,7 @@ struct GamePlayView: View {
         case .won: outcome = "won"
         case .lost: outcome = "lost"
         }
-        return "eaten=\(bridge.eatenCount);radius=\(String(format: "%.1f", bridge.holeRadius));wave=\(bridge.waveIndex);x=\(Int(bridge.holeViewX));outcome=\(outcome)"
+        return "eaten=\(bridge.eatenCount);radius=\(String(format: "%.1f", bridge.holeRadius));wave=\(bridge.waveIndex);x=\(Int(bridge.holeWorldX));outcome=\(outcome)"
     }
 
     /// HUD lives in its own window so SpriteKit toys cannot composite above the timer, stars, or buttons.

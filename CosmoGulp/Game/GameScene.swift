@@ -687,6 +687,7 @@ final class GameScene: SKScene {
             self.bridge?.eatenCount = self.eatenCount
             self.bridge?.holeRadius = Double(self.holeRadius / max(self.unit, 0.01))
             self.bridge?.holeViewX = Double(self.convertPoint(toView: self.hole.position).x)
+            self.bridge?.holeWorldX = Double(self.hole.position.x)
         }
     }
 
